@@ -17,11 +17,11 @@ Measured from `public/` after `npm run sync-data` (excluding upstream `romhack-d
 
 | Directory / Asset | Files | Actual Bytes | Disk Usage (`du -sh`) |
 | --- | ---: | ---: | ---: |
-| `public/data/` | 1,827 | 8.04 MiB (8,426,973 B) | 13M |
+| `public/data/` | 1,827 | 8.04 MiB (8,427,174 B) | 13M |
 | `public/sprites/` | 2,610 | 2.07 MiB (2,173,018 B) | 11M |
 | `public/maps/` | 2 | 15.6 KiB (15,964 B) | 20K |
 | `public/version.json` | 1 | 32 B | 4K |
-| **Total** | **4,440** | **10.12 MiB (10,615,987 B)** | **23M** |
+| **Total** | **4,440** | **10.12 MiB (10,616,188 B)** | **23M** |
 
 *(Disk usage is larger than actual bytes due to 4 KiB filesystem block allocation across thousands of small PNG/JSON files.)*
 
@@ -30,7 +30,7 @@ Measured from `public/` after `npm run sync-data` (excluding upstream `romhack-d
 | File | Size | Contents |
 | --- | ---: | --- |
 | `map-regions.json` | 12,256 B | 28×15 tile grid from `region_map_layout.h` (69 `MAPSEC_*`, 135 cells) + 9 `OFFMAP_*` dock regions; display names only from `region_map_sections.json` |
-| `location-map.json` | 73,324 B | 132/132 encounter `map` constants, 93/93 trainer `locations[0]` strings (441 trainers), 165 mapped item/TM location strings (200 wild held item rows excluded, 10 global/unmapped), 3 duplicate display-name groups |
+| `location-map.json` | 73,525 B | 132/132 encounter `map` constants, 93/93 trainer `locations[0]` strings (441 trainers), 165 mapped item/TM location strings (200 wild held item rows excluded, 10 global/unmapped), 3 duplicate display-name groups |
 | `gym-caps.json` | 3,875 B | Dynamic ace levels computed from `trainers.json` (badges 1–4 & 8, open-order scaled Chuck/Jasmine/Pryce at 4/5/6 badges, post-8th Blaine, Elite Four, Champion, Final Rival Crystal/Gold, FAQ soft caps) |
 | `reverse-species-index.json` | 745,968 B | Keyed by all 959 `SPECIES_*` constants; 1,637 encounter links (3 `SPECIES_NONE` skipped, 4 Floette variants aliased to `SPECIES_FLOETTE_RED`, fishing `rod` labels annotated), 1,528 trainer party links (8 empty-constant `Darmanitan-Galar` slots aliased to `SPECIES_DARMANITAN_GALAR_STANDARD`), 455 `evoGroupId` + 358 `dexGroupId` dupes groups |
 

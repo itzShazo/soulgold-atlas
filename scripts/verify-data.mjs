@@ -71,12 +71,29 @@ function parseArgs(argv) {
   let publicDir = DEFAULT_PUBLIC_DIR;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--dir' && argv[i + 1]) {
-      publicDir = path.resolve(argv[i + 1]);
+    if (arg === '--dir') {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('-')) {
+        throw new Error('Missing or invalid value for --dir');
+      }
+      publicDir = path.resolve(value);
       i += 1;
+    } else {
+      throw new Error(`Unknown or unexpected argument: ${arg}`);
     }
   }
   return { publicDir };
+}
+
+function parseFaqSoftCaps(guides) {
+  const faq = guides.find((g) => g.slug === 'faq');
+  if (!faq || typeof faq.content !== 'string') return [];
+  const sectionMatch = /###\s*Level caps\?\s*([\s\S]*?)(?:\n###|$)/i.exec(faq.content);
+  if (!sectionMatch) return [];
+  const nums = sectionMatch[1].match(/\b\d+\b/g) ?? [];
+  return nums
+    .map((n) => Number.parseInt(n, 10))
+    .filter((n) => Number.isFinite(n) && n > 0 && n <= 100);
 }
 
 function normalizeSpritePath(raw) {
@@ -178,6 +195,7 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   const frontier = readJson(path.join(dataDir, 'frontier.json'));
   const ui = readJson(path.join(dataDir, 'ui.json'));
   const partyLinks = readJson(path.join(dataDir, 'party-links.json'));
+  const guides = readJson(path.join(dataDir, 'guides.json'));
 
   const speciesByConstant = new Map(species.map((s) => [s.constant, s]));
 
@@ -249,6 +267,18 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
         r.bbox.h === maxY - minY + 1,
       `bbox mismatch for ${r.id}: got ${JSON.stringify(r.bbox)}`,
     );
+    check(
+      r.labelPos &&
+        typeof r.labelPos.x === 'number' &&
+        typeof r.labelPos.y === 'number' &&
+        Number.isFinite(r.labelPos.x) &&
+        Number.isFinite(r.labelPos.y) &&
+        r.labelPos.x >= 0 &&
+        r.labelPos.x <= mapRegions.width &&
+        r.labelPos.y >= 0 &&
+        r.labelPos.y <= mapRegions.height,
+      `labelPos out of bounds for ${r.id}: ${JSON.stringify(r.labelPos)}`,
+    );
   }
   check(totalGridCells === 135, `Expected 135 non-NONE grid cells, got ${totalGridCells}`);
 
@@ -275,6 +305,10 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   let speciesNoneCount = 0;
   let forwardEncounterMonCount = 0;
   const floetteVariantsSeen = new Set();
+  const expectedSkippedSlots = [];
+  const expectedEncounterRefs = new Map();
+  const rodForSlot = (idx) => (idx < 2 ? 'Old Rod' : idx < 5 ? 'Good Rod' : 'Super Rod');
+  const addMultiset = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
 
   for (const area of encounters) {
     check(!encounterMaps.has(area.map), `Duplicate encounter map constant: ${area.map}`);
@@ -299,12 +333,21 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
             `fishing_mons rate pattern mismatch in ${area.map} (${variant.time}): ${rates.join(',')}`,
           );
         }
-        for (const mon of method.mons) {
+        method.mons.forEach((mon, idx) => {
           if (!mon.hasSpecies || mon.species === 'SPECIES_NONE') {
             speciesNoneCount += 1;
-            continue;
+            expectedSkippedSlots.push({
+              map: area.map,
+              time: variant.time,
+              method: method.method,
+              species: mon.species,
+            });
+            return;
           }
           forwardEncounterMonCount += 1;
+          let targetConstant = mon.species;
+          let variantSpecies = null;
+          let variantSprite = null;
           if (!speciesByConstant.has(mon.species)) {
             const alias = reverseIndex.aliases?.[mon.species];
             check(
@@ -314,8 +357,28 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
             if (mon.species.startsWith('SPECIES_FLOETTE_')) {
               floetteVariantsSeen.add(mon.species);
             }
+            if (alias && speciesByConstant.has(alias)) {
+              targetConstant = alias;
+              variantSpecies = mon.species;
+              variantSprite = mon.sprite ? mon.sprite.split('?')[0] : null;
+            }
           }
-        }
+          const encEntry = locationMap.encounters?.[area.map];
+          const refKey = JSON.stringify([
+            targetConstant,
+            area.map,
+            encEntry?.regionId ?? null,
+            variant.time,
+            method.method,
+            method.key === 'fishing_mons' ? rodForSlot(idx) : null,
+            mon.minLevel,
+            mon.maxLevel,
+            mon.rate,
+            variantSpecies,
+            variantSprite,
+          ]);
+          addMultiset(expectedEncounterRefs, refKey);
+        });
       }
     }
   }
@@ -347,6 +410,7 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   let trainerQuerySprites = 0;
   let totalPartyMons = 0;
   let aliasedPartyMons = 0;
+  const expectedTrainerRefs = new Map();
 
   for (const t of trainers) {
     if (t.difficulty === 'Normal') normalCount += 1;
@@ -371,20 +435,36 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
       trainerQuerySprites += 1;
     }
 
-    for (const mon of t.party) {
+    const trLocEntry = locationMap.trainers?.[loc];
+    t.party.forEach((mon, partyIndex) => {
       totalPartyMons += 1;
+      let targetConstant = null;
       if (mon.constant && speciesByConstant.has(mon.constant)) {
-        continue;
-      }
-      const aliasTarget =
-        (mon.constant && reverseIndex.aliases?.[mon.constant]) ||
-        reverseIndex.aliases?.[mon.name];
-      if (aliasTarget && speciesByConstant.has(aliasTarget)) {
-        aliasedPartyMons += 1;
+        targetConstant = mon.constant;
       } else {
-        errors.push(`Unresolved party mon in ${key}: constant="${mon.constant}" name="${mon.name}"`);
+        const aliasTarget =
+          (mon.constant && reverseIndex.aliases?.[mon.constant]) ||
+          reverseIndex.aliases?.[mon.name];
+        if (aliasTarget && speciesByConstant.has(aliasTarget)) {
+          aliasedPartyMons += 1;
+          targetConstant = aliasTarget;
+        } else {
+          errors.push(`Unresolved party mon in ${key}: constant="${mon.constant}" name="${mon.name}"`);
+        }
       }
-    }
+      if (targetConstant) {
+        expectedTrainerRefs.set(`${key}|${partyIndex}`, {
+          targetConstant,
+          key,
+          constant: t.constant,
+          difficulty: t.difficulty,
+          location: loc,
+          regionId: trLocEntry?.regionId ?? null,
+          level: mon.level,
+          partyIndex,
+        });
+      }
+    });
   }
 
   check(normalCount === 354, `Expected 354 Normal trainers, got ${normalCount}`);
@@ -501,7 +581,79 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
     );
   }
 
-  // 9. Verify gym-caps.json ace levels against trainers.json
+  // Check verified Battle Pyramid Lobby routing (warps to MAP_VAJRA_DESERT_WEST_2)
+  if (locationMap.items?.mapped?.['Battle Frontier Battle Pyramid Lobby']) {
+    check(
+      locationMap.items.mapped['Battle Frontier Battle Pyramid Lobby'].regionId ===
+        'MAPSEC_VAJRA_DESERT_WEST',
+      `Battle Frontier Battle Pyramid Lobby must map to MAPSEC_VAJRA_DESERT_WEST, got ${locationMap.items.mapped['Battle Frontier Battle Pyramid Lobby'].regionId}`,
+    );
+  }
+
+  // Cross-check locationMap.regions[id] summary arrays & counts
+  const expectedRegionEncs = new Map();
+  const expectedRegionTrLocs = new Map();
+  const expectedRegionTrCount = new Map();
+  const expectedRegionItems = new Map();
+  for (const id of validRegionIds) {
+    expectedRegionEncs.set(id, []);
+    expectedRegionTrLocs.set(id, []);
+    expectedRegionTrCount.set(id, 0);
+    expectedRegionItems.set(id, []);
+  }
+  for (const enc of Object.values(locationMap.encounters ?? {})) {
+    if (expectedRegionEncs.has(enc.regionId)) {
+      expectedRegionEncs.get(enc.regionId).push(enc.map);
+    }
+  }
+  for (const tr of Object.values(locationMap.trainers ?? {})) {
+    if (expectedRegionTrLocs.has(tr.regionId)) {
+      expectedRegionTrLocs.get(tr.regionId).push(tr.location);
+      expectedRegionTrCount.set(
+        tr.regionId,
+        expectedRegionTrCount.get(tr.regionId) + (tr.trainerCount ?? 0),
+      );
+    }
+  }
+  for (const it of Object.values(locationMap.items?.mapped ?? {})) {
+    if (expectedRegionItems.has(it.regionId)) {
+      expectedRegionItems.get(it.regionId).push(it.displayName);
+    }
+  }
+  const actualRegionKeys = Object.keys(locationMap.regions ?? {});
+  for (const id of actualRegionKeys) {
+    check(validRegionIds.has(id), `Orphan region summary in location-map.regions: ${id}`);
+  }
+  for (const id of validRegionIds) {
+    const summary = locationMap.regions?.[id];
+    check(Boolean(summary), `Missing region summary in location-map.regions: ${id}`);
+    if (!summary) continue;
+    const expEnc = [...expectedRegionEncs.get(id)].sort();
+    const actEnc = [...(summary.encounterMaps ?? [])].sort();
+    check(
+      JSON.stringify(expEnc) === JSON.stringify(actEnc),
+      `location-map.regions.${id}.encounterMaps mismatch: got ${JSON.stringify(actEnc)}, expected ${JSON.stringify(expEnc)}`,
+    );
+    const expTrLoc = [...expectedRegionTrLocs.get(id)].sort();
+    const actTrLoc = [...(summary.trainerLocations ?? [])].sort();
+    check(
+      JSON.stringify(expTrLoc) === JSON.stringify(actTrLoc),
+      `location-map.regions.${id}.trainerLocations mismatch: got ${JSON.stringify(actTrLoc)}, expected ${JSON.stringify(expTrLoc)}`,
+    );
+    const expTrCount = expectedRegionTrCount.get(id);
+    check(
+      summary.trainerCount === expTrCount,
+      `location-map.regions.${id}.trainerCount mismatch: got ${summary.trainerCount}, expected ${expTrCount}`,
+    );
+    const expItems = [...expectedRegionItems.get(id)].sort();
+    const actItems = [...(summary.itemLocationNames ?? [])].sort();
+    check(
+      JSON.stringify(expItems) === JSON.stringify(actItems),
+      `location-map.regions.${id}.itemLocationNames mismatch: got ${JSON.stringify(actItems)}, expected ${JSON.stringify(expItems)}`,
+    );
+  }
+
+  // 9. Verify gym-caps.json ace levels against trainers.json & softCapsFromFaq against guides.json
   const aceOf = (constant, difficulty) => {
     const t = trainersByKey.get(`${constant}:${difficulty}`);
     check(Boolean(t), `gym-caps references missing trainer ${constant}:${difficulty}`);
@@ -510,11 +662,22 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   };
 
   check(gymCaps.badges.length === 8, `Expected 8 badge entries, got ${gymCaps.badges.length}`);
+  const expectedSoftCaps = parseFaqSoftCaps(guides);
   check(
     Array.isArray(gymCaps.softCapsFromFaq) && gymCaps.softCapsFromFaq.length > 0,
     'gym-caps.softCapsFromFaq is empty',
   );
+  check(
+    JSON.stringify(gymCaps.softCapsFromFaq) === JSON.stringify(expectedSoftCaps),
+    `gym-caps.softCapsFromFaq mismatch vs guides.json FAQ: got ${JSON.stringify(gymCaps.softCapsFromFaq)}, expected ${JSON.stringify(expectedSoftCaps)}`,
+  );
   for (const badge of gymCaps.badges) {
+    const faqIdx = badge.slot === 8 ? 8 : badge.slot - 1;
+    const expectedFaqCap = expectedSoftCaps[faqIdx] ?? null;
+    check(
+      (badge.faqSoftCap ?? null) === expectedFaqCap,
+      `Badge #${badge.slot} faqSoftCap mismatch: got ${badge.faqSoftCap}, expected ${expectedFaqCap}`,
+    );
     if (badge.kind === 'fixed') {
       const nAce = aceOf(badge.constant, 'Normal');
       const hAce = aceOf(badge.constant, 'Hard');
@@ -564,9 +727,18 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
     revSpeciesKeys.length === 959,
     `reverse-species-index species expected 959, got ${revSpeciesKeys.length}`,
   );
+  const sortSkipped = (list) =>
+    [...(list ?? [])]
+      .map((s) => JSON.stringify([s?.map, s?.time, s?.method, s?.species]))
+      .sort();
   check(
     reverseIndex.skippedEncounterSlots?.length === 3,
     `Expected 3 skippedEncounterSlots, got ${reverseIndex.skippedEncounterSlots?.length}`,
+  );
+  check(
+    JSON.stringify(sortSkipped(reverseIndex.skippedEncounterSlots)) ===
+      JSON.stringify(sortSkipped(expectedSkippedSlots)),
+    `skippedEncounterSlots mismatch vs encounters.json SPECIES_NONE slots`,
   );
 
   let revEncounterTotal = 0;
@@ -576,6 +748,8 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   const dexGroups = reverseIndex.dupesGroups?.dexGroups ?? {};
   const evoSeen = new Set();
   const dexSeen = new Set();
+  const actualEncounterRefs = new Map();
+  const seenReverseTrainerSlots = new Set();
 
   for (const sp of species) {
     const entry = reverseIndex.species[sp.constant];
@@ -599,6 +773,17 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
 
     for (const encRef of entry.encounters) {
       revEncounterTotal += 1;
+      const locEnc = locationMap.encounters?.[encRef.map];
+      check(
+        Boolean(locEnc),
+        `reverse-species-index encounter ref ${sp.constant} references missing map ${encRef.map}`,
+      );
+      if (locEnc) {
+        check(
+          encRef.regionId === locEnc.regionId,
+          `reverse-species-index encounter ref ${sp.constant} at ${encRef.map} has regionId=${encRef.regionId}, expected ${locEnc.regionId}`,
+        );
+      }
       if (encRef.method === 'Fishing Mons') {
         check(
           VALID_RODS.has(encRef.rod),
@@ -612,10 +797,74 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
           `variantSpecies ${encRef.variantSpecies} missing variantSprite`,
         );
       }
+      const refKey = JSON.stringify([
+        sp.constant,
+        encRef.map,
+        encRef.regionId,
+        encRef.time,
+        encRef.method,
+        encRef.rod ?? null,
+        encRef.minLevel,
+        encRef.maxLevel,
+        encRef.rate,
+        encRef.variantSpecies ?? null,
+        encRef.variantSprite ?? null,
+      ]);
+      addMultiset(actualEncounterRefs, refKey);
     }
-    revTrainerTotal += entry.trainers.length;
+
+    for (const trRef of entry.trainers) {
+      revTrainerTotal += 1;
+      const slotKey = `${trRef.key}|${trRef.partyIndex}`;
+      check(
+        !seenReverseTrainerSlots.has(slotKey),
+        `Duplicate reverse-species-index trainer link: ${slotKey}`,
+      );
+      seenReverseTrainerSlots.add(slotKey);
+
+      const expectedTr = expectedTrainerRefs.get(slotKey);
+      check(
+        Boolean(trainersByKey.has(trRef.key) && expectedTr),
+        `reverse-species-index trainer ref ${sp.constant} references invalid trainer slot ${slotKey}`,
+      );
+      const locTr = locationMap.trainers?.[trRef.location];
+      check(
+        Boolean(locTr),
+        `reverse-species-index trainer ref ${sp.constant} references missing location "${trRef.location}"`,
+      );
+      if (expectedTr) {
+        check(
+          expectedTr.targetConstant === sp.constant &&
+            expectedTr.constant === trRef.constant &&
+            expectedTr.difficulty === trRef.difficulty &&
+            expectedTr.location === trRef.location &&
+            expectedTr.regionId === trRef.regionId &&
+            expectedTr.level === trRef.level,
+          `reverse-species-index trainer ref mismatch for ${slotKey} under ${sp.constant}`,
+        );
+      }
+    }
   }
 
+  let encRefMismatches = 0;
+  for (const [refKey, expCount] of expectedEncounterRefs.entries()) {
+    if ((actualEncounterRefs.get(refKey) ?? 0) !== expCount) {
+      encRefMismatches += 1;
+    }
+  }
+  for (const [refKey, actCount] of actualEncounterRefs.entries()) {
+    if ((expectedEncounterRefs.get(refKey) ?? 0) !== actCount) {
+      encRefMismatches += 1;
+    }
+  }
+  check(
+    encRefMismatches === 0,
+    `reverse-species-index encounter link multiset mismatch (${encRefMismatches} differing entries)`,
+  );
+  check(
+    seenReverseTrainerSlots.size === expectedTrainerRefs.size,
+    `reverse-species-index trainer slot coverage mismatch: got ${seenReverseTrainerSlots.size}, expected ${expectedTrainerRefs.size}`,
+  );
   check(
     revEncounterTotal === forwardEncounterMonCount,
     `Reverse encounter count mismatch: reverse=${revEncounterTotal}, forward=${forwardEncounterMonCount}`,
@@ -664,63 +913,83 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
     );
   }
 
-  // 11. Full sprite existence audit
+  // 11. Full sprite existence & query-string absence audit
   const referencedSprites = new Set();
-  const addSprite = (raw) => {
+  const queryStringFields = [];
+  const addSprite = (raw, fieldLabel) => {
     if (!raw || typeof raw !== 'string') return;
+    if (raw.includes('?')) {
+      queryStringFields.push(`${fieldLabel}: ${raw}`);
+    }
     referencedSprites.add(normalizeSpritePath(raw));
   };
 
-  for (const sp of species) addSprite(sp.sprite);
+  for (const sp of species) addSprite(sp.sprite, `species[${sp.constant}].sprite`);
   for (const file of speciesDetailsFiles) {
     const sd = readJson(file);
-    addSprite(sd.shinySprite);
+    addSprite(sd.shinySprite, `species-details/${path.basename(file)}.shinySprite`);
   }
   for (const area of encounters) {
     for (const v of area.variants) {
       for (const m of v.methods) {
-        for (const mon of m.mons) addSprite(mon.sprite);
+        for (const mon of m.mons) {
+          addSprite(mon.sprite, `encounters[${area.map}].${v.time}.${m.key}.sprite`);
+        }
       }
     }
   }
   for (const t of trainers) {
-    addSprite(t.sprite);
+    const tKey = `${t.constant}:${t.difficulty}`;
+    addSprite(t.sprite, `trainers[${tKey}].sprite`);
     for (const mon of t.party) {
-      addSprite(mon.sprite);
-      addSprite(mon.itemIcon);
+      addSprite(mon.sprite, `trainers[${tKey}].party.sprite`);
+      addSprite(mon.itemIcon, `trainers[${tKey}].party.itemIcon`);
     }
   }
   for (const it of items) {
-    addSprite(it.itemIcon);
+    addSprite(it.itemIcon, `items[${it.name ?? it.constant ?? '?'}].itemIcon`);
     if (Array.isArray(it.itemIcons)) {
-      for (const icon of it.itemIcons) addSprite(icon);
+      for (const icon of it.itemIcons) {
+        const src = typeof icon === 'string' ? icon : icon?.src;
+        addSprite(src, `items[${it.name ?? it.constant ?? '?'}].itemIcons`);
+      }
     }
   }
   for (const frSp of Object.values(frontier.species ?? {})) {
-    addSprite(frSp.sprite);
+    addSprite(frSp.sprite, 'frontier.species.sprite');
   }
   for (const frItem of Object.values(frontier.items ?? {})) {
-    addSprite(frItem.icon);
+    addSprite(frItem.icon, 'frontier.items.icon');
   }
-  for (const p of Object.values(ui.typeIcons ?? {})) addSprite(p);
-  for (const p of Object.values(ui.categoryIcons ?? {})) addSprite(p);
-  for (const p of Object.values(ui.uiIcons ?? {})) addSprite(p);
+  for (const p of Object.values(ui.typeIcons ?? {})) addSprite(p, 'ui.typeIcons');
+  for (const p of Object.values(ui.categoryIcons ?? {})) addSprite(p, 'ui.categoryIcons');
+  for (const p of Object.values(ui.uiIcons ?? {})) addSprite(p, 'ui.uiIcons');
   for (const [, arr] of Object.entries(partyLinks.species ?? {})) {
-    if (Array.isArray(arr)) addSprite(arr[1]);
+    if (Array.isArray(arr)) addSprite(arr[1], 'party-links.species');
   }
   for (const [, arr] of Object.entries(partyLinks.items ?? {})) {
-    if (Array.isArray(arr)) addSprite(arr[1]);
+    if (Array.isArray(arr)) addSprite(arr[1], 'party-links.items');
   }
   for (const entry of Object.values(reverseIndex.species ?? {})) {
     for (const encRef of entry.encounters) {
-      addSprite(encRef.variantSprite);
+      addSprite(encRef.variantSprite, `reverse-species-index[${entry.constant}].variantSprite`);
     }
   }
 
+  check(
+    queryStringFields.length === 0,
+    `Found ${queryStringFields.length} sprite/icon field(s) containing "?" query strings: ${queryStringFields.slice(0, 10).join(', ')}`,
+  );
+
+  const resolvedPublicPrefix = path.resolve(publicDir) + path.sep;
   const missingSprites = [];
   for (const rel of referencedSprites) {
-    const diskPath = path.join(publicDir, rel);
-    if (!fs.existsSync(diskPath)) {
+    const diskPath = path.resolve(publicDir, rel);
+    if (
+      !diskPath.startsWith(resolvedPublicPrefix) ||
+      !fs.existsSync(diskPath) ||
+      !fs.statSync(diskPath).isFile()
+    ) {
       missingSprites.push(rel);
     }
   }
@@ -733,7 +1002,8 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   const dataStats = dirStats(dataDir);
   const spriteStats = dirStats(spritesDir);
   const mapStats = dirStats(mapsDir);
-  const versionBytes = fs.existsSync(rootVersionPath) ? fs.statSync(rootVersionPath).size : 0;
+  const versionFileCount = fs.existsSync(rootVersionPath) ? 1 : 0;
+  const versionBytes = versionFileCount === 1 ? fs.statSync(rootVersionPath).size : 0;
   const totalBytes = dataStats.bytes + spriteStats.bytes + mapStats.bytes + versionBytes;
 
   if (!quiet) {
@@ -762,18 +1032,22 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
     console.log(`  data/    : ${dataStats.files.toLocaleString()} files, ${formatBytes(dataStats.bytes)}`);
     console.log(`  sprites/ : ${spriteStats.files.toLocaleString()} files, ${formatBytes(spriteStats.bytes)}`);
     console.log(`  maps/    : ${mapStats.files.toLocaleString()} files, ${formatBytes(mapStats.bytes)}`);
-    console.log(`  version  : 1 file, ${formatBytes(versionBytes)}`);
+    console.log(`  version  : ${versionFileCount} file${versionFileCount === 1 ? '' : 's'}, ${formatBytes(versionBytes)}`);
     console.log(
-      `  TOTAL    : ${(dataStats.files + spriteStats.files + mapStats.files + 1).toLocaleString()} files, ${formatBytes(totalBytes)}`,
+      `  TOTAL    : ${(dataStats.files + spriteStats.files + mapStats.files + versionFileCount).toLocaleString()} files, ${formatBytes(totalBytes)}`,
     );
   }
 
   if (errors.length > 0) {
+    const err = new Error(
+      `Verification failed with ${errors.length} violation(s):\n- ${errors.join('\n- ')}`,
+    );
     if (!quiet) {
       console.error(`\nFAILED with ${errors.length} violation(s):`);
       for (const e of errors) console.error(`  - ${e}`);
+      err.alreadyPrinted = true;
     }
-    throw new Error(`Verification failed with ${errors.length} violation(s):\n- ${errors.join('\n- ')}`);
+    throw err;
   }
 
   if (!quiet) {
@@ -793,10 +1067,13 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const { publicDir } = parseArgs(process.argv.slice(2));
   try {
+    const { publicDir } = parseArgs(process.argv.slice(2));
     verifyPublicDir(publicDir);
-  } catch {
+  } catch (err) {
+    if (!err?.alreadyPrinted) {
+      console.error(err instanceof Error ? err.message : String(err));
+    }
     process.exit(1);
   }
 }

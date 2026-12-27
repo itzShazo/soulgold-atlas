@@ -9,7 +9,7 @@ export function baseUrl(): string {
 }
 
 export function stripQuery(assetPath: string): string {
-  return assetPath.split('?')[0]?.replace(/^\/+/, '') ?? '';
+  return assetPath.trim().split('?')[0]?.replace(/^\/+/, '').trim() ?? '';
 }
 
 export function dataUrl(relativePath: string): string {
@@ -18,7 +18,7 @@ export function dataUrl(relativePath: string): string {
 }
 
 export function spriteUrl(spritePath: string | null | undefined): string | null {
-  if (!spritePath) return null;
+  if (!spritePath || !spritePath.trim()) return null;
   const clean = stripQuery(spritePath);
   if (!clean) return null;
   const normalized = clean.startsWith('sprites/') ? clean : `sprites/${clean}`;

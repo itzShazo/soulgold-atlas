@@ -141,21 +141,6 @@ function stripQueryString(raw) {
   return raw.split('?')[0];
 }
 
-function titleCaseFromConstant(constant, prefix) {
-  return constant
-    .replace(prefix, '')
-    .toLowerCase()
-    .split('_')
-    .filter(Boolean)
-    .map((word) => {
-      if (/^(1f|2f|3f|4f|5f|6f|7f|8f|9f|b1f|b2f|b3f|b4f)$/i.test(word)) {
-        return word.toUpperCase();
-      }
-      return word.charAt(0).toUpperCase() + word.slice(1);
-    })
-    .join(' ');
-}
-
 function getFishingRod(slotIndex) {
   for (const bucket of FISHING_RODS) {
     if (slotIndex >= bucket.start && slotIndex < bucket.end) return bucket.rod;
@@ -348,18 +333,31 @@ function buildLocationMap(srcDir, mapRegions, encounters, trainers, items, machi
   const allRegionDefs = [...mapRegions.regions, ...mapRegions.offMap];
   const regionById = new Map(allRegionDefs.map((r) => [r.id, r]));
 
-  // Verify upstream Route33South / Route33South_2 adjacency & LatiTemple/RocketArcade when present
+  // Verify upstream map.json files when present
   const r33s = readOptionalMapJson(srcDir, 'Route33South');
   const r33s2 = readOptionalMapJson(srcDir, 'Route33South_2');
   const latiRoom = readOptionalMapJson(srcDir, 'LatiTempleSouldewRoom');
   const arcadeHall = readOptionalMapJson(srcDir, 'GoldenrodBattleArcadeHallway');
+  const pyramidLobby = readOptionalMapJson(srcDir, 'BattleFrontier_BattlePyramidLobby');
+  const vajraWest2 = readOptionalMapJson(srcDir, 'VajraDesertWest_2');
 
   const r33sIsEastOf2 =
     Boolean(r33s?.connections?.some((c) => c.direction === 'left' && c.map === 'MAP_ROUTE33SOUTH_2')) &&
     Boolean(r33s2?.connections?.some((c) => c.direction === 'right' && c.map === 'MAP_ROUTE33SOUTH'));
 
-  const latiRegionId = latiRoom?.region_map_section ?? 'MAPSEC_VAJRA_DESERT_EAST';
-  const arcadeSec = arcadeHall?.region_map_section ?? 'MAPSEC_ROCKET_ARCADE';
+  const latiRegionId = latiRoom?.region_map_section ?? null;
+  const latiVerified = Boolean(latiRegionId && regionById.has(latiRegionId));
+
+  const arcadeSec = arcadeHall?.region_map_section ?? null;
+  const arcadeVerified = Boolean(arcadeSec);
+
+  const pyramidWarpsToVajra = Boolean(
+    pyramidLobby?.warp_events?.some((w) => w.dest_map === 'MAP_VAJRA_DESERT_WEST_2'),
+  );
+  const vajraWest2RegionId = vajraWest2?.region_map_section ?? null;
+  const pyramidVerified = Boolean(
+    pyramidWarpsToVajra && vajraWest2RegionId && regionById.has(vajraWest2RegionId),
+  );
 
   const assertRegion = (id, ctx) => {
     if (!regionById.has(id)) {
@@ -501,14 +499,28 @@ function buildLocationMap(srcDir, mapRegions, encounters, trainers, items, machi
       'Rocket Arcade': {
         regionId: 'MAPSEC_GOLDENROD_CITY',
         subAreaLabel: 'Rocket Arcade',
-        notes: `Upstream uses ${arcadeSec} (defined at grid coords 8,9 in region_map_sections.json, coinciding with Goldenrod City at 8,9–8,10)`,
+        ...(arcadeVerified
+          ? {
+              notes: `Verified via data/maps/GoldenrodBattleArcadeHallway/map.json (uses ${arcadeSec}, coinciding with Goldenrod City at grid coords 8,9–8,10)`,
+            }
+          : {}),
       },
       'Lati Temple Souldew Room': {
-        regionId: regionById.has(latiRegionId) ? latiRegionId : 'MAPSEC_VAJRA_DESERT_EAST',
+        regionId: latiVerified ? latiRegionId : 'MAPSEC_VAJRA_DESERT_EAST',
         subAreaLabel: 'Lati Temple Souldew Room',
-        notes: latiRoom
-          ? `Verified via data/maps/LatiTempleSouldewRoom/map.json (${latiRegionId})`
-          : 'Mapped to MAPSEC_VAJRA_DESERT_EAST (verified from upstream LatiTempleSouldewRoom/map.json)',
+        ...(latiVerified
+          ? {
+              notes: `Verified via data/maps/LatiTempleSouldewRoom/map.json (${latiRegionId})`,
+            }
+          : {}),
+      },
+      'Battle Frontier Battle Pyramid Lobby': {
+        regionId: pyramidVerified ? vajraWest2RegionId : 'MAPSEC_VAJRA_DESERT_WEST',
+        ...(pyramidVerified
+          ? {
+              notes: `Verified via data/maps/BattleFrontier_BattlePyramidLobby/map.json and data/maps/VajraDesertWest_2/map.json (sole warp targets MAP_VAJRA_DESERT_WEST_2 in ${vajraWest2RegionId})`,
+            }
+          : {}),
       },
       'Indigo Plateau Pokemon Center': { regionId: 'MAPSEC_INDIGO_PLATEAU' },
       'Cianwood Gym': { regionId: 'MAPSEC_CIANWOOD_CITY' },
@@ -1049,6 +1061,8 @@ function buildReverseSpeciesIndex(
         a.method.localeCompare(b.method) ||
         (a.rod ?? '').localeCompare(b.rod ?? '') ||
         b.rate - a.rate ||
+        a.minLevel - b.minLevel ||
+        a.maxLevel - b.maxLevel ||
         (a.variantSpecies ?? '').localeCompare(b.variantSpecies ?? ''),
     );
     entry.trainers.sort(
@@ -1118,6 +1132,8 @@ function cloneUpstream(ref, tempRoot) {
       '/src/data/region_map/',
       '/data/maps/LatiTempleSouldewRoom/map.json',
       '/data/maps/GoldenrodBattleArcadeHallway/map.json',
+      '/data/maps/BattleFrontier_BattlePyramidLobby/map.json',
+      '/data/maps/VajraDesertWest_2/map.json',
       '/data/maps/Route33South/map.json',
       '/data/maps/Route33South_2/map.json',
     ],
@@ -1125,9 +1141,68 @@ function cloneUpstream(ref, tempRoot) {
   );
 }
 
+function validateUpstreamSource(srcDir) {
+  if (!fs.existsSync(srcDir) || !fs.statSync(srcDir).isDirectory()) {
+    throw new Error(`Upstream source directory does not exist or is not a directory: ${srcDir}`);
+  }
+  const requiredDirs = ['docs/data', 'docs/sprites'];
+  const requiredFiles = [
+    'docs/version.json',
+    'graphics/pokenav/region_map/fullmap_revealed.png',
+    'graphics/pokenav/region_map/fullmap.png',
+    'src/data/region_map/region_map_layout.h',
+    'src/data/region_map/region_map_sections.json',
+  ];
+  for (const rel of requiredDirs) {
+    const full = path.join(srcDir, rel);
+    if (!fs.existsSync(full) || !fs.statSync(full).isDirectory()) {
+      throw new Error(`Missing required upstream directory: ${full}`);
+    }
+  }
+  for (const rel of requiredFiles) {
+    const full = path.join(srcDir, rel);
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) {
+      throw new Error(`Missing required upstream file: ${full}`);
+    }
+  }
+}
+
+function swapStagedOutputs(stagingDir, outDir, backupDir, entries) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const backedUp = [];
+  const swapped = [];
+  try {
+    for (const name of entries) {
+      const target = path.join(outDir, name);
+      const staged = path.join(stagingDir, name);
+      const backup = path.join(backupDir, name);
+      if (fs.existsSync(target)) {
+        fs.renameSync(target, backup);
+        backedUp.push(name);
+      }
+      fs.renameSync(staged, target);
+      swapped.push(name);
+    }
+  } catch (swapErr) {
+    for (const name of swapped.reverse()) {
+      fs.rmSync(path.join(outDir, name), { recursive: true, force: true });
+    }
+    for (const name of backedUp.reverse()) {
+      const backup = path.join(backupDir, name);
+      const target = path.join(outDir, name);
+      if (fs.existsSync(backup)) {
+        fs.renameSync(backup, target);
+      }
+    }
+    throw swapErr;
+  }
+}
+
 function main() {
   const { ref, src, out } = parseArgs(process.argv.slice(2));
   let tempDir = null;
+  let stagingDir = null;
+  let backupDir = null;
   let srcDir = src;
 
   try {
@@ -1139,40 +1214,43 @@ function main() {
       console.log(`Using local upstream directory: ${srcDir}`);
     }
 
-    const outDataDir = path.join(out, 'data');
-    const outSpritesDir = path.join(out, 'sprites');
-    const outMapsDir = path.join(out, 'maps');
+    // Validate source directory & all required upstream inputs BEFORE touching out/
+    validateUpstreamSource(srcDir);
 
-    // Clean target directories for idempotent sync (guarantees excluded files cannot linger)
-    fs.rmSync(outDataDir, { recursive: true, force: true });
-    fs.rmSync(outSpritesDir, { recursive: true, force: true });
-    fs.rmSync(outMapsDir, { recursive: true, force: true });
-    fs.mkdirSync(outDataDir, { recursive: true });
-    fs.mkdirSync(outSpritesDir, { recursive: true });
-    fs.mkdirSync(outMapsDir, { recursive: true });
+    // Stage all outputs into a sibling directory so rename into out/ is atomic on the same filesystem
+    const outParent = path.dirname(out);
+    fs.mkdirSync(outParent, { recursive: true });
+    stagingDir = fs.mkdtempSync(path.join(outParent, '.soulgold-sync-staging-'));
+
+    const stageDataDir = path.join(stagingDir, 'data');
+    const stageSpritesDir = path.join(stagingDir, 'sprites');
+    const stageMapsDir = path.join(stagingDir, 'maps');
+    fs.mkdirSync(stageDataDir, { recursive: true });
+    fs.mkdirSync(stageSpritesDir, { recursive: true });
+    fs.mkdirSync(stageMapsDir, { recursive: true });
 
     // 1. Copy docs/data/ (excluding romhack-docs.json and party-export/)
-    copyDirFiltered(path.join(srcDir, 'docs/data'), outDataDir, EXCLUDED_DATA_NAMES);
+    copyDirFiltered(path.join(srcDir, 'docs/data'), stageDataDir, EXCLUDED_DATA_NAMES);
 
     // 2. Copy all docs/sprites/ verbatim
-    copyDirFiltered(path.join(srcDir, 'docs/sprites'), outSpritesDir);
+    copyDirFiltered(path.join(srcDir, 'docs/sprites'), stageSpritesDir);
 
     // 3. Copy region map PNGs
     const srcRevealedMap = path.join(srcDir, 'graphics/pokenav/region_map/fullmap_revealed.png');
     const srcFullMap = path.join(srcDir, 'graphics/pokenav/region_map/fullmap.png');
-    const destRevealedMap = path.join(outMapsDir, 'fullmap_revealed.png');
-    const destFullMap = path.join(outMapsDir, 'fullmap.png');
+    const destRevealedMap = path.join(stageMapsDir, 'fullmap_revealed.png');
+    const destFullMap = path.join(stageMapsDir, 'fullmap.png');
     fs.copyFileSync(srcRevealedMap, destRevealedMap);
     fs.copyFileSync(srcFullMap, destFullMap);
 
-    // 4. Copy version.json verbatim to both <out>/version.json and <out>/data/version.json
+    // 4. Copy version.json verbatim to both <staging>/version.json and <staging>/data/version.json
     const srcVersion = path.join(srcDir, 'docs/version.json');
     const versionInfo = readJson(srcVersion);
-    fs.copyFileSync(srcVersion, path.join(out, 'version.json'));
-    fs.copyFileSync(srcVersion, path.join(outDataDir, 'version.json'));
+    fs.copyFileSync(srcVersion, path.join(stagingDir, 'version.json'));
+    fs.copyFileSync(srcVersion, path.join(stageDataDir, 'version.json'));
 
     // 5. Normalize trainer sprite paths (strip ?.* query strings; preserve empty sprites)
-    const trainersPath = path.join(outDataDir, 'trainers.json');
+    const trainersPath = path.join(stageDataDir, 'trainers.json');
     const trainers = readJson(trainersPath);
     let strippedTrainerSprites = 0;
     const emptyTrainerSprites = [];
@@ -1189,12 +1267,12 @@ function main() {
     writeJson(trainersPath, trainers);
 
     // Load copied datasets for index generation
-    const encounters = readJson(path.join(outDataDir, 'encounters.json'));
-    const species = readJson(path.join(outDataDir, 'species.json'));
-    const speciesMeta = readJson(path.join(outDataDir, 'species-meta.json'));
-    const items = readJson(path.join(outDataDir, 'items.json'));
-    const machines = readJson(path.join(outDataDir, 'machines.json'));
-    const guides = readJson(path.join(outDataDir, 'guides.json'));
+    const encounters = readJson(path.join(stageDataDir, 'encounters.json'));
+    const species = readJson(path.join(stageDataDir, 'species.json'));
+    const speciesMeta = readJson(path.join(stageDataDir, 'species-meta.json'));
+    const items = readJson(path.join(stageDataDir, 'items.json'));
+    const machines = readJson(path.join(stageDataDir, 'machines.json'));
+    const guides = readJson(path.join(stageDataDir, 'guides.json'));
 
     // 6. Generate normalized indexes dynamically
     const mapRegions = buildMapRegions(srcDir, destRevealedMap);
@@ -1209,10 +1287,10 @@ function main() {
       locationMap,
     );
 
-    writeJson(path.join(outDataDir, 'map-regions.json'), mapRegions);
-    writeJson(path.join(outDataDir, 'location-map.json'), locationMap);
-    writeJson(path.join(outDataDir, 'gym-caps.json'), gymCaps);
-    writeJson(path.join(outDataDir, 'reverse-species-index.json'), reverseResult.data);
+    writeJson(path.join(stageDataDir, 'map-regions.json'), mapRegions);
+    writeJson(path.join(stageDataDir, 'location-map.json'), locationMap);
+    writeJson(path.join(stageDataDir, 'gym-caps.json'), gymCaps);
+    writeJson(path.join(stageDataDir, 'reverse-species-index.json'), reverseResult.data);
 
     console.log('\n=== Sync Normalization Summary ===');
     console.log(`Stripped "?..." from trainer sprites: ${strippedTrainerSprites}`);
@@ -1225,9 +1303,20 @@ function main() {
     console.log(`Active aliases: ${JSON.stringify(reverseResult.data.aliases)}`);
     console.log('');
 
-    // 7. Verify all invariants against generated output
-    verifyPublicDir(out);
+    // 7. Verify all invariants against staged output BEFORE touching out/
+    verifyPublicDir(stagingDir);
+
+    // 8. Swap staged outputs cleanly into out/ using backup+rename with rollback
+    backupDir = fs.mkdtempSync(path.join(outParent, '.soulgold-sync-backup-'));
+    swapStagedOutputs(stagingDir, out, backupDir, ['data', 'sprites', 'maps', 'version.json']);
+    console.log(`\nSynced and verified output committed to: ${out}`);
   } finally {
+    if (backupDir) {
+      fs.rmSync(backupDir, { recursive: true, force: true });
+    }
+    if (stagingDir) {
+      fs.rmSync(stagingDir, { recursive: true, force: true });
+    }
     if (tempDir) {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }

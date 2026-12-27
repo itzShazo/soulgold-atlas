@@ -103,8 +103,16 @@ export default function App() {
                 {snapshot ? snapshot.version.latestVersion : 'loading…'}
               </strong>
             </span>
-            <span className="rounded border border-[var(--sg-border)] bg-[var(--sg-teal-soft)] px-2.5 py-1 font-medium text-[var(--sg-teal)]">
-              Phase 0 Ready
+            <span
+              className={
+                error
+                  ? 'rounded border border-[var(--sg-danger)]/50 bg-[var(--sg-danger)]/10 px-2.5 py-1 font-medium text-[var(--sg-danger)]'
+                  : snapshot
+                    ? 'rounded border border-[var(--sg-border)] bg-[var(--sg-teal-soft)] px-2.5 py-1 font-medium text-[var(--sg-teal)]'
+                    : 'rounded border border-[var(--sg-border)] bg-[var(--sg-bg)] px-2.5 py-1 font-medium text-[var(--sg-muted)]'
+              }
+            >
+              {error ? 'Load Error' : snapshot ? 'Phase 0 Ready' : 'Loading...'}
             </span>
           </div>
         </div>

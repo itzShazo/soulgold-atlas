@@ -311,7 +311,7 @@ export interface TrainerPartyMon {
   itemConstant: string;
   itemName: string;
   itemDescription: string;
-  itemIcon: string;
+  itemIcon: string | null;
   evs: Partial<SpeciesStats>;
   ivs: Partial<SpeciesStats>;
   moves: string[];
@@ -325,7 +325,7 @@ export interface TrainerEntry {
   difficulty: Difficulty;
   averageLevel: number;
   pic: string;
-  sprite: string;
+  sprite: string | null;
   locations: string[];
   party: TrainerPartyMon[];
 }
