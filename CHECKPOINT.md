@@ -4,7 +4,7 @@
 **Status:** **Upgraded Area Preview Sidebar (Notable Battles, Filterable Special Encounters, Day/Night & Hard Areas) COMPLETE, QA-VERIFIED & PUSHED**
 
 ## Repository Details
-- **Local path:** `/home/antigravity/soulgold-atlas`
+- **Repo root:** `.` (`soulgold-atlas`)
 - **GitHub repository:** `https://github.com/itzShazo/soulgold-atlas` (public)
 - **Branch:** `main`
 - **Upstream data source:** `https://github.com/Eemeliri/soulgold` (`docs/version.json`: `v1.2.1`)
