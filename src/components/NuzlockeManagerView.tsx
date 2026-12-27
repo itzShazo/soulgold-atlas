@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpCircle,
   Award,
   Box,
   Check,
@@ -8,145 +7,24 @@ import {
   ChevronUp,
   Download,
   Heart,
-  MapPin,
-  Pencil,
   Plus,
   RotateCcw,
   Shield,
   Skull,
   Sparkles,
   Trash2,
+  Undo2,
   Upload,
 } from 'lucide-react';
-import { type AtlasCoreData, loadSpeciesDetail, resolveSpecies } from '../lib/data';
-import { prettifyConstant } from '../lib/format';
+import { type AtlasCoreData, resolveSpecies } from '../lib/data';
+import { TYPE_COLORS, normalizeTypeKey, prettifyConstant } from '../lib/format';
 import { type EncounterStatus, type MonLifeStatus, computeActiveLevelCap, useNuzlocke } from '../lib/nuzlocke';
 import { NUZLOCKE_ENCOUNTER_LOG_ORDER, STARTER_ENCOUNTER_KEY } from '../lib/progression';
 import { buildHref, mapHref, pokemonHref } from '../lib/router';
 import { STARTER_SPECIES } from '../lib/special-encounters';
-import { type SpeciesSummary } from '../lib/types';
 import { useUi } from '../lib/ui-state';
-import { PanelEmpty, PokemonSprite, StatusDot, TypeBadge } from './Badges';
-
-interface EvoOption {
-  targetConstant: string;
-  target: SpeciesSummary | null;
-  label: string;
-}
-
-function EvolutionControls({
-  core,
-  species,
-  onEvolve,
-  compact = false,
-}: {
-  core: AtlasCoreData;
-  species: SpeciesSummary;
-  onEvolve: (targetConstant: string, targetName: string) => void;
-  compact?: boolean;
-}) {
-  const [options, setOptions] = useState<EvoOption[]>([]);
-  const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    setExpanded(false);
-    setOptions([]);
-    loadSpeciesDetail(species.slug)
-      .then((detail) => {
-        if (!active || !detail?.evolutions?.length) return;
-        const seen = new Set<string>();
-        const list: EvoOption[] = [];
-        for (const evo of detail.evolutions) {
-          if (!evo.target || seen.has(evo.target)) continue;
-          seen.add(evo.target);
-          const resolved = resolveSpecies(core, evo.target);
-          if (!resolved) continue;
-          const shortLabel =
-            evo.itemName || evo.label || prettifyConstant(evo.method, 'EVO_');
-          list.push({
-            targetConstant: resolved.constant,
-            target: resolved,
-            label: shortLabel,
-          });
-        }
-        setOptions(list);
-      })
-      .catch(() => {
-        if (active) setOptions([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [core, species.slug]);
-
-  if (options.length === 0) return null;
-
-  if (options.length === 1) {
-    const evo = options[0]!;
-    const name = evo.target?.name ?? prettifyConstant(evo.targetConstant, 'SPECIES_');
-    return (
-      <button
-        type="button"
-        onClick={() => onEvolve(evo.targetConstant, name)}
-        title={`Evolve to ${name} (${evo.label})`}
-        className={`inline-flex items-center gap-1.5 rounded border border-[var(--sg-teal)]/50 bg-[var(--sg-teal-soft)] font-semibold text-[var(--sg-teal)] transition-colors hover:border-[var(--sg-teal)] ${
-          compact ? 'px-2 py-1 text-[10px]' : 'w-full justify-center px-2 py-1 text-[10px]'
-        }`}
-      >
-        <ArrowUpCircle className="h-3 w-3 shrink-0" />
-        <PokemonSprite src={evo.target?.sprite} alt={name} size={18} />
-        <span className="truncate">Evolve → {name}</span>
-      </button>
-    );
-  }
-
-  return (
-    <div className={compact ? 'relative' : 'flex flex-col gap-1'}>
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className={`inline-flex items-center gap-1.5 rounded border border-[var(--sg-teal)]/50 bg-[var(--sg-teal-soft)] font-semibold text-[var(--sg-teal)] transition-colors hover:border-[var(--sg-teal)] ${
-          compact ? 'px-2 py-1 text-[10px]' : 'w-full justify-center px-2 py-1 text-[10px]'
-        }`}
-      >
-        <ArrowUpCircle className="h-3 w-3 shrink-0" />
-        <span>Evolve ({options.length})</span>
-        {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-      </button>
-      {expanded && (
-        <div
-          className={`grid gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-surface)] p-1.5 ${
-            compact
-              ? 'sm:absolute sm:right-0 sm:top-[calc(100%+4px)] sm:z-20 sm:w-64 sm:shadow-lg'
-              : ''
-          }`}
-        >
-          {options.map((evo) => {
-            const name = evo.target?.name ?? prettifyConstant(evo.targetConstant, 'SPECIES_');
-            return (
-              <button
-                key={evo.targetConstant}
-                type="button"
-                onClick={() => {
-                  setExpanded(false);
-                  onEvolve(evo.targetConstant, name);
-                }}
-                className="flex items-center gap-2 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-left text-[10px] hover:border-[var(--sg-teal)] hover:bg-[var(--sg-surface-hover)]"
-              >
-                <PokemonSprite src={evo.target?.sprite} alt={name} size={20} />
-                <span className="truncate font-semibold text-[var(--sg-text)]">{name}</span>
-                <span className="ml-auto truncate text-[9px] text-[var(--sg-muted)]">
-                  {evo.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
+import { PokemonSprite, StatusDot, TypeBadge } from './Badges';
+import { NuzlockeMonEditorModal } from './NuzlockeMonEditorModal';
 
 export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
   const { difficulty } = useUi();
@@ -160,6 +38,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
     deleteRun,
     toggleDupesClause,
     setEncounter,
+    undoEvolveEncounter,
     clearEncounter,
     toggleBadge,
     exportJson,
@@ -171,8 +50,9 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
   const [renameDraft, setRenameDraft] = useState(activeRun.name);
   const [confirmReset, setConfirmReset] = useState(false);
   const [starterExpanded, setStarterExpanded] = useState(false);
-  const [editingNickKey, setEditingNickKey] = useState<string | null>(null);
-  const [nickDraft, setNickDraft] = useState('');
+  const [selectedMonKey, setSelectedMonKey] = useState<string | null>(null);
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const [dragOverZone, setDragOverZone] = useState<MonLifeStatus | null>(null);
   const [logFilter, setLogFilter] = useState<'all' | EncounterStatus>('all');
   const [banner, setBanner] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -189,31 +69,55 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
     () => new Map(NUZLOCKE_ENCOUNTER_LOG_ORDER.map((s) => [s.key, s])),
     []
   );
+  const slotOrderByKey = useMemo(
+    () => new Map(NUZLOCKE_ENCOUNTER_LOG_ORDER.map((s, idx) => [s.key, idx])),
+    []
+  );
 
-  // Split caught encounters into Alive / Boxed / Dead
-  const { alive, boxed, dead } = useMemo(() => {
-    const a: Array<{ mapKey: string; label: string; regionId: string; isWild: boolean; rec: typeof activeRun.encounters[string] }> = [];
-    const b: typeof a = [];
-    const d: typeof a = [];
+  // Split caught encounters into Alive / Boxed / Dead, automatically sorted by progression order
+  const { alive, boxed, dead, monByKey } = useMemo(() => {
+    type MonTileItem = {
+      mapKey: string;
+      label: string;
+      regionId: string;
+      isWild: boolean;
+      order: number;
+      rec: (typeof activeRun.encounters)[string];
+    };
+    const a: MonTileItem[] = [];
+    const b: MonTileItem[] = [];
+    const d: MonTileItem[] = [];
+    const byKey = new Map<string, MonTileItem>();
 
     for (const [mapKey, rec] of Object.entries(activeRun.encounters)) {
       if (rec.status !== 'caught') continue;
       const slot = slotByKey.get(mapKey);
       const encInfo = core.locationMap.encounters[mapKey];
-      const item = {
+      const item: MonTileItem = {
         mapKey,
         label: slot?.label ?? encInfo?.subAreaLabel ?? encInfo?.displayName ?? mapKey,
         regionId: slot?.regionId ?? encInfo?.regionId ?? '',
         isWild: Boolean(encInfo),
+        order: slotOrderByKey.get(mapKey) ?? Number.MAX_SAFE_INTEGER,
         rec,
       };
+      byKey.set(mapKey, item);
       const ls = rec.lifeStatus ?? 'alive';
       if (ls === 'dead') d.push(item);
       else if (ls === 'boxed') b.push(item);
       else a.push(item);
     }
-    return { alive: a, boxed: b, dead: d };
-  }, [activeRun.encounters, core.locationMap.encounters, slotByKey]);
+
+    const byProgression = (x: MonTileItem, y: MonTileItem) =>
+      x.order - y.order || x.label.localeCompare(y.label);
+    a.sort(byProgression);
+    b.sort(byProgression);
+    d.sort(byProgression);
+
+    return { alive: a, boxed: b, dead: d, monByKey: byKey };
+  }, [activeRun.encounters, core.locationMap.encounters, slotByKey, slotOrderByKey]);
+
+  const selectedMon = selectedMonKey ? monByKey.get(selectedMonKey) ?? null : null;
 
   const encounterRows = useMemo(() => {
     return NUZLOCKE_ENCOUNTER_LOG_ORDER.map((slot, index) => ({
@@ -326,7 +230,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                 setRenaming(false);
                 setConfirmReset(false);
                 setStarterExpanded(false);
-                setEditingNickKey(null);
+                setSelectedMonKey(null);
               }}
               className={`rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 r.id === activeRun.id
@@ -453,7 +357,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                   resetRun(activeRun.id);
                   setConfirmReset(false);
                   setStarterExpanded(false);
-                  setEditingNickKey(null);
+                  setSelectedMonKey(null);
                   setBanner({ kind: 'ok', text: `Reset progress for "${activeRun.name}".` });
                 }}
                 className="rounded border border-[var(--sg-danger)] bg-[var(--sg-danger)] px-2.5 py-1 text-[11px] font-bold text-[#09161b] hover:opacity-90"
@@ -589,10 +493,12 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                   key={st.constant}
                   type="button"
                   onClick={() => {
+                    const changed = starterRec?.speciesConstant !== st.constant;
                     setEncounter(STARTER_ENCOUNTER_KEY, {
                       status: 'caught',
                       speciesConstant: st.constant,
                       lifeStatus: starterRec?.lifeStatus ?? 'alive',
+                      ...(changed ? { evolutionHistory: undefined } : {}),
                     });
                     setStarterExpanded(false);
                   }}
@@ -663,138 +569,246 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
         </div>
       </section>
 
-      {/* Alive / Boxed / Dead columns */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {(
-          [
-            { id: 'alive' as MonLifeStatus, title: 'Team (Alive)', icon: Heart, accent: 'text-[var(--sg-success)]', list: alive },
-            { id: 'boxed' as MonLifeStatus, title: 'Boxed', icon: Box, accent: 'text-[var(--sg-amber-bright)]', list: boxed },
-            { id: 'dead' as MonLifeStatus, title: 'Graveyard (Dead)', icon: Skull, accent: 'text-[var(--sg-danger)]', list: dead },
-          ] as const
-        ).map((col) => {
-          const Icon = col.icon;
-          return (
-            <div key={col.id} className="pokenav-panel rounded-lg p-3.5">
-              <h2 className={`mb-2.5 inline-flex items-center gap-1.5 font-pixel text-[11px] uppercase tracking-wider ${col.accent}`}>
-                <Icon className="h-3.5 w-3.5" /> {col.title} ({col.list.length})
-              </h2>
-              {col.list.length === 0 ? (
-                <PanelEmpty title="None yet" description="Mark encounters Caught in any Route Drawer." />
-              ) : (
-                <ul className="flex flex-col gap-2">
-                  {col.list.map(({ mapKey, label, regionId, isWild, rec }) => {
-                    const sp = rec.speciesConstant ? resolveSpecies(core, rec.speciesConstant) : null;
-                    const editingNick = editingNickKey === mapKey;
-                    return (
-                      <li
-                        key={mapKey}
-                        className="flex flex-col gap-2 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <PokemonSprite src={sp?.sprite} alt={sp?.name ?? label} size={36} />
-                          <div className="min-w-0 flex-1">
-                            {editingNick ? (
-                              <form
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  setEncounter(mapKey, { nickname: nickDraft.trim() });
-                                  setEditingNickKey(null);
-                                }}
-                                className="flex items-center gap-1"
-                              >
-                                <input
-                                  type="text"
-                                  value={nickDraft}
-                                  onChange={(e) => setNickDraft(e.target.value)}
-                                  placeholder={sp?.name ?? 'Nickname…'}
-                                  autoFocus
-                                  className="min-w-0 flex-1 rounded border border-[var(--sg-amber)] bg-[var(--sg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--sg-text)] focus:outline-none"
-                                />
-                                <button
-                                  type="submit"
-                                  className="rounded border border-[var(--sg-amber)]/60 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--sg-amber-bright)]"
-                                >
-                                  Save
-                                </button>
-                              </form>
-                            ) : (
-                              <div className="flex items-center gap-1.5">
-                                {sp ? (
-                                  <a
-                                    href={pokemonHref(sp.slug)}
-                                    className="truncate text-xs font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
-                                  >
-                                    {rec.nickname ? `${rec.nickname} (${sp.name})` : sp.name}
-                                  </a>
-                                ) : (
-                                  <span className="truncate text-xs font-bold text-[var(--sg-text)]">
-                                    {rec.nickname || 'Unknown species'}
-                                  </span>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingNickKey(mapKey);
-                                    setNickDraft(rec.nickname ?? '');
-                                  }}
-                                  className="ml-auto shrink-0 rounded p-0.5 text-[var(--sg-muted)] hover:bg-[var(--sg-surface-hover)] hover:text-[var(--sg-amber-bright)]"
-                                  title="Edit nickname"
-                                  aria-label={`Edit nickname for ${sp?.name ?? label}`}
-                                >
-                                  <Pencil className="h-3 w-3" />
-                                </button>
-                              </div>
-                            )}
-                            <a
-                              href={
-                                regionId
-                                  ? mapHref(regionId, isWild ? mapKey : null, 'encounters')
-                                  : '#/map'
-                              }
-                              className="inline-flex items-center gap-1 text-[10px] text-[var(--sg-muted)] hover:text-[var(--sg-teal)]"
-                            >
-                              <MapPin className="h-2.5 w-2.5" /> {label}
-                            </a>
-                          </div>
-                        </div>
-                        {sp && col.id !== 'dead' && (
-                          <EvolutionControls
-                            core={core}
-                            species={sp}
-                            onEvolve={(targetConstant, targetName) => {
-                              setEncounter(mapKey, { speciesConstant: targetConstant });
-                              setBanner({
-                                kind: 'ok',
-                                text: `Evolved ${sp.name} → ${targetName}.`,
-                              });
-                            }}
-                          />
-                        )}
-                        <div className="flex gap-1">
-                          {(['alive', 'boxed', 'dead'] as MonLifeStatus[]).map((ls) => (
+      {/* Alive / Boxed / Dead — Drag-and-drop auto-sized, auto-sorted PC-box tiles */}
+      <section className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[10px] text-[var(--sg-muted)]">
+          <span>Drag tiles between Team, Boxed &amp; Graveyard · Click any tile to edit stats &amp; moves</span>
+          <span>Auto-sorted by playthrough order</span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {(
+            [
+              {
+                id: 'alive' as MonLifeStatus,
+                title: 'Team (Alive)',
+                icon: Heart,
+                accent: 'text-[var(--sg-success)]',
+                ring: 'border-[var(--sg-success)] bg-[var(--sg-success-soft)]/60',
+                list: alive,
+              },
+              {
+                id: 'boxed' as MonLifeStatus,
+                title: 'Boxed',
+                icon: Box,
+                accent: 'text-[var(--sg-amber-bright)]',
+                ring: 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)]/60',
+                list: boxed,
+              },
+              {
+                id: 'dead' as MonLifeStatus,
+                title: 'Graveyard (Dead)',
+                icon: Skull,
+                accent: 'text-[var(--sg-danger)]',
+                ring: 'border-[var(--sg-danger)] bg-[var(--sg-danger-soft)]/60',
+                list: dead,
+              },
+            ] as const
+          ).map((col) => {
+            const Icon = col.icon;
+            const isOver = dragOverZone === col.id;
+            const isDifferentDrag =
+              Boolean(draggingKey) &&
+              (monByKey.get(draggingKey!)?.rec.lifeStatus ?? 'alive') !== col.id;
+
+            return (
+              <div
+                key={col.id}
+                data-drop-zone={col.id}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverZone !== col.id) setDragOverZone(col.id);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOverZone((prev) => (prev === col.id ? null : prev));
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const droppedKey = e.dataTransfer.getData('text/plain') || draggingKey;
+                  setDragOverZone(null);
+                  setDraggingKey(null);
+                  if (!droppedKey) return;
+                  const entry = monByKey.get(droppedKey);
+                  if (!entry) return;
+                  const prevZone = entry.rec.lifeStatus ?? 'alive';
+                  if (prevZone === col.id) return;
+                  setEncounter(droppedKey, { lifeStatus: col.id });
+                  const sp = entry.rec.speciesConstant
+                    ? resolveSpecies(core, entry.rec.speciesConstant)
+                    : null;
+                  const displayName = entry.rec.nickname || sp?.name || entry.label;
+                  setBanner({
+                    kind: 'ok',
+                    text: `Moved ${displayName} to ${col.title}.`,
+                  });
+                }}
+                className={`pokenav-panel flex min-h-[176px] flex-col rounded-lg border-2 p-3.5 transition-all ${
+                  isOver
+                    ? `${col.ring} shadow-md`
+                    : isDifferentDrag
+                      ? 'border-dashed border-[var(--sg-border-strong)]'
+                      : 'border-transparent'
+                }`}
+              >
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <h2
+                    className={`inline-flex items-center gap-1.5 font-pixel text-[11px] uppercase tracking-wider ${col.accent}`}
+                  >
+                    <Icon className="h-3.5 w-3.5" /> {col.title} ({col.list.length})
+                  </h2>
+                  {isOver && (
+                    <span className={`text-[10px] font-bold uppercase ${col.accent}`}>
+                      Drop here
+                    </span>
+                  )}
+                </div>
+
+                {col.list.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center rounded-md border border-dashed border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]/50 px-3 py-6 text-center">
+                    <div className="text-[11px] font-semibold text-[var(--sg-muted)]">
+                      {isOver ? `Drop to move into ${col.title}` : 'None yet'}
+                    </div>
+                    {!isOver && (
+                      <div className="mt-1 text-[10px] text-[var(--sg-muted)]/80">
+                        {col.id === 'alive'
+                          ? 'Pick a starter or drag a tile here.'
+                          : 'Drag a Pokémon tile here.'}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(98px,1fr))] gap-2">
+                    {col.list.map(({ mapKey, label, rec }) => {
+                      const sp = rec.speciesConstant
+                        ? resolveSpecies(core, rec.speciesConstant)
+                        : null;
+                      const displayName = rec.nickname || sp?.name || 'Unknown';
+                      const primaryType = sp?.types[0] ? normalizeTypeKey(sp.types[0]) : 'none';
+                      const secondaryType = sp?.types[1] ? normalizeTypeKey(sp.types[1]) : null;
+                      const primaryColor = (TYPE_COLORS[primaryType] ?? TYPE_COLORS.none!).bg;
+                      const secondaryColor = secondaryType
+                        ? (TYPE_COLORS[secondaryType] ?? TYPE_COLORS.none!).bg
+                        : primaryColor;
+                      const prevEvoConst =
+                        rec.evolutionHistory && rec.evolutionHistory.length > 0
+                          ? rec.evolutionHistory[rec.evolutionHistory.length - 1]
+                          : null;
+                      const prevEvoSp = prevEvoConst ? resolveSpecies(core, prevEvoConst) : null;
+                      const isDragging = draggingKey === mapKey;
+
+                      return (
+                        <div
+                          key={mapKey}
+                          role="button"
+                          tabIndex={0}
+                          draggable
+                          data-mon-tile={mapKey}
+                          onDragStart={(e) => {
+                            setDraggingKey(mapKey);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', mapKey);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingKey(null);
+                            setDragOverZone(null);
+                          }}
+                          onClick={() => setSelectedMonKey(mapKey)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedMonKey(mapKey);
+                            }
+                          }}
+                          title={`${displayName}${sp && rec.nickname ? ` (${sp.name})` : ''} · ${label}${rec.level ? ` · Lv ${rec.level}` : ''} — Drag to move, click to edit`}
+                          className={`group relative flex cursor-grab flex-col items-center overflow-hidden rounded-lg border bg-[var(--sg-bg-subtle)] px-2 pb-2 pt-2.5 text-center transition-all active:cursor-grabbing ${
+                            isDragging
+                              ? 'scale-95 border-[var(--sg-amber)] opacity-45'
+                              : col.id === 'dead'
+                                ? 'border-[var(--sg-border)] opacity-80 hover:border-[var(--sg-danger)]/70 hover:opacity-100'
+                                : 'border-[var(--sg-border)] hover:-translate-y-0.5 hover:border-[var(--sg-amber)]/80 hover:bg-[var(--sg-surface-hover)] hover:shadow-sm'
+                          }`}
+                        >
+                          {prevEvoConst && (
                             <button
-                              key={ls}
                               type="button"
-                              onClick={() => setEncounter(mapKey, { lifeStatus: ls })}
-                              className={`flex-1 rounded border py-0.5 text-[10px] font-semibold capitalize ${
-                                (rec.lifeStatus ?? 'alive') === ls
-                                  ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
-                                  : 'border-[var(--sg-border)] bg-[var(--sg-surface)] text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
-                              }`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const prevName =
+                                  prevEvoSp?.name ??
+                                  prettifyConstant(prevEvoConst, 'SPECIES_');
+                                undoEvolveEncounter(mapKey);
+                                setBanner({
+                                  kind: 'ok',
+                                  text: `Reverted evolution back to ${prevName}.`,
+                                });
+                              }}
+                              title={`Undo evolution → ${prevEvoSp?.name ?? prettifyConstant(prevEvoConst, 'SPECIES_')}`}
+                              aria-label={`Undo evolution for ${displayName}`}
+                              className="absolute right-1 top-1 z-10 inline-flex h-5 w-5 items-center justify-center rounded border border-[var(--sg-amber)]/50 bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)] shadow-sm transition-transform hover:scale-110 hover:border-[var(--sg-amber)]"
                             >
-                              {ls}
+                              <Undo2 className="h-3 w-3" />
                             </button>
-                          ))}
+                          )}
+
+                          {rec.level !== undefined && (
+                            <span className="absolute left-1 top-1 rounded bg-[var(--sg-surface)]/90 px-1 py-px font-mono-data text-[8px] font-bold text-[var(--sg-muted)]">
+                              L{rec.level}
+                            </span>
+                          )}
+
+                          <PokemonSprite
+                            src={sp?.sprite}
+                            alt={sp?.name ?? label}
+                            size={48}
+                            className={
+                              col.id === 'dead'
+                                ? 'grayscale transition-all group-hover:grayscale-0'
+                                : ''
+                            }
+                          />
+
+                          <span className="mt-1 w-full truncate text-[11px] font-bold leading-tight text-[var(--sg-text)]">
+                            {displayName}
+                          </span>
+                          <span className="mt-0.5 w-full truncate text-[9px] text-[var(--sg-muted)]">
+                            {rec.nature ? rec.nature : label}
+                          </span>
+
+                          {/* Subtle bottom type stripe */}
+                          <span
+                            className="absolute inset-x-0 bottom-0 h-[3px]"
+                            style={{
+                              background: `linear-gradient(90deg, ${primaryColor} 50%, ${secondaryColor} 50%)`,
+                            }}
+                            aria-hidden="true"
+                          />
                         </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          );
-        })}
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </section>
+
+      {selectedMon && (
+        <NuzlockeMonEditorModal
+          core={core}
+          mapKey={selectedMon.mapKey}
+          label={selectedMon.label}
+          regionId={selectedMon.regionId}
+          isWild={selectedMon.isWild}
+          rec={selectedMon.rec}
+          defaultLevel={Math.max(1, Math.min(100, levelCap.level))}
+          onClose={() => setSelectedMonKey(null)}
+          onNotify={setBanner}
+        />
+      )}
 
       {/* Encounter Log — Audited canonical playthrough order (all 132 wild + 17 starter/gift/trade slots) */}
       <section className="pokenav-panel rounded-lg p-4">

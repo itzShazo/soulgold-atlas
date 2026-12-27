@@ -4,7 +4,20 @@
  */
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { type BadgeCapEntry, type Difficulty, type GymCapsData, type ReverseSpeciesIndexData } from './types';
+import {
+  type BadgeCapEntry,
+  type Difficulty,
+  type GymCapsData,
+  type ReverseSpeciesIndexData,
+  type SpeciesStats,
+} from './types';
+import {
+  MAX_EV_PER_STAT,
+  MAX_EV_TOTAL,
+  MAX_IV,
+  NATURE_BY_NAME,
+  STAT_KEYS,
+} from './pokemon-stats';
 
 export type EncounterStatus = 'pending' | 'caught' | 'missed' | 'skipped';
 export type MonLifeStatus = 'alive' | 'boxed' | 'dead';
@@ -12,8 +25,16 @@ export type MonLifeStatus = 'alive' | 'boxed' | 'dead';
 export interface RouteEncounterRecord {
   status: EncounterStatus;
   speciesConstant?: string;
+  /** Stack of previous species constants so evolutions can be undone step by step. */
+  evolutionHistory?: string[];
   nickname?: string;
   lifeStatus?: MonLifeStatus;
+  level?: number;
+  ability?: string;
+  nature?: string;
+  moves?: string[];
+  evs?: Partial<SpeciesStats>;
+  ivs?: Partial<SpeciesStats>;
   notes?: string;
   updatedAt: string;
 }
@@ -86,6 +107,30 @@ function sanitizeBooleanMap(raw: unknown): Record<string, boolean> {
   return out;
 }
 
+function sanitizeStatMap(
+  raw: unknown,
+  maxPerStat: number,
+  maxTotal?: number
+): Partial<SpeciesStats> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: Partial<SpeciesStats> = {};
+  let running = 0;
+  let any = false;
+  for (const k of STAT_KEYS) {
+    const val = src[k];
+    if (typeof val !== 'number' || !Number.isFinite(val)) continue;
+    let clean = Math.min(maxPerStat, Math.max(0, Math.round(val)));
+    if (maxTotal !== undefined) {
+      clean = Math.min(clean, Math.max(0, maxTotal - running));
+      running += clean;
+    }
+    out[k] = clean;
+    any = true;
+  }
+  return any ? out : undefined;
+}
+
 function sanitizeEncounters(raw: unknown): Record<string, RouteEncounterRecord> {
   const out: Record<string, RouteEncounterRecord> = Object.create(null);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -104,12 +149,40 @@ function sanitizeEncounters(raw: unknown): Record<string, RouteEncounterRecord> 
     if (typeof rec.speciesConstant === 'string' && rec.speciesConstant.length <= 100) {
       clean.speciesConstant = rec.speciesConstant;
     }
+    if (Array.isArray(rec.evolutionHistory)) {
+      const hist = rec.evolutionHistory
+        .filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 100)
+        .slice(-10);
+      if (hist.length > 0) clean.evolutionHistory = hist;
+    }
     if (typeof rec.nickname === 'string') {
       clean.nickname = rec.nickname.slice(0, 64);
     }
     if (typeof rec.lifeStatus === 'string' && VALID_LIFE_STATUSES.has(rec.lifeStatus as MonLifeStatus)) {
       clean.lifeStatus = rec.lifeStatus as MonLifeStatus;
     }
+    if (typeof rec.level === 'number' && Number.isFinite(rec.level)) {
+      clean.level = Math.min(100, Math.max(1, Math.round(rec.level)));
+    }
+    if (typeof rec.ability === 'string' && rec.ability.length > 0 && rec.ability.length <= 100) {
+      clean.ability = rec.ability;
+    }
+    if (typeof rec.nature === 'string' && NATURE_BY_NAME.has(rec.nature)) {
+      clean.nature = rec.nature;
+    }
+    if (Array.isArray(rec.moves)) {
+      const moves = rec.moves
+        .slice(0, 4)
+        .map((m) => (typeof m === 'string' && m.length <= 100 ? m : ''));
+      if (moves.some((m) => m.length > 0)) {
+        while (moves.length < 4) moves.push('');
+        clean.moves = moves;
+      }
+    }
+    const evs = sanitizeStatMap(rec.evs, MAX_EV_PER_STAT, MAX_EV_TOTAL);
+    if (evs) clean.evs = evs;
+    const ivs = sanitizeStatMap(rec.ivs, MAX_IV);
+    if (ivs) clean.ivs = ivs;
     if (typeof rec.notes === 'string') {
       clean.notes = rec.notes.slice(0, 500);
     }
@@ -170,6 +243,8 @@ export interface NuzlockeContextValue {
   deleteRun: (id: string) => void;
   toggleDupesClause: () => void;
   setEncounter: (key: string, patch: Partial<RouteEncounterRecord>) => void;
+  evolveEncounter: (key: string, targetConstant: string) => void;
+  undoEvolveEncounter: (key: string) => void;
   clearEncounter: (key: string) => void;
   toggleTrainerDefeated: (key: string) => void;
   setTrainerDefeated: (key: string, defeated: boolean) => void;
@@ -268,14 +343,20 @@ export function NuzlockeProvider({ children }: { children: React.ReactNode }) {
         const prevRec = run.encounters[key];
         const nextRec: RouteEncounterRecord = {
           status: patch.status ?? prevRec?.status ?? 'pending',
-          speciesConstant:
-            patch.speciesConstant !== undefined ? patch.speciesConstant : prevRec?.speciesConstant,
-          nickname: patch.nickname !== undefined ? patch.nickname : prevRec?.nickname,
+          speciesConstant: 'speciesConstant' in patch ? patch.speciesConstant : prevRec?.speciesConstant,
+          evolutionHistory: 'evolutionHistory' in patch ? patch.evolutionHistory : prevRec?.evolutionHistory,
+          nickname: 'nickname' in patch ? patch.nickname : prevRec?.nickname,
           lifeStatus:
-            patch.lifeStatus !== undefined
+            'lifeStatus' in patch
               ? patch.lifeStatus
               : prevRec?.lifeStatus ?? (patch.status === 'caught' ? 'alive' : undefined),
-          notes: patch.notes !== undefined ? patch.notes : prevRec?.notes,
+          level: 'level' in patch ? patch.level : prevRec?.level,
+          ability: 'ability' in patch ? patch.ability : prevRec?.ability,
+          nature: 'nature' in patch ? patch.nature : prevRec?.nature,
+          moves: 'moves' in patch ? patch.moves : prevRec?.moves,
+          evs: 'evs' in patch ? patch.evs : prevRec?.evs,
+          ivs: 'ivs' in patch ? patch.ivs : prevRec?.ivs,
+          notes: 'notes' in patch ? patch.notes : prevRec?.notes,
           updatedAt: new Date().toISOString(),
         };
         const caughtSpecies = { ...run.caughtSpecies };
@@ -286,6 +367,52 @@ export function NuzlockeProvider({ children }: { children: React.ReactNode }) {
           ...run,
           encounters: { ...run.encounters, [key]: nextRec },
           caughtSpecies,
+        };
+      });
+    },
+    [mutateActive]
+  );
+
+  const evolveEncounter = useCallback(
+    (key: string, targetConstant: string) => {
+      mutateActive((run) => {
+        const prevRec = run.encounters[key];
+        if (!prevRec || prevRec.status !== 'caught' || !prevRec.speciesConstant) return run;
+        if (prevRec.speciesConstant === targetConstant) return run;
+        const evolutionHistory = [...(prevRec.evolutionHistory ?? []), prevRec.speciesConstant].slice(-10);
+        const nextRec: RouteEncounterRecord = {
+          ...prevRec,
+          speciesConstant: targetConstant,
+          evolutionHistory,
+          updatedAt: new Date().toISOString(),
+        };
+        const caughtSpecies = { ...run.caughtSpecies, [targetConstant]: true };
+        return {
+          ...run,
+          encounters: { ...run.encounters, [key]: nextRec },
+          caughtSpecies,
+        };
+      });
+    },
+    [mutateActive]
+  );
+
+  const undoEvolveEncounter = useCallback(
+    (key: string) => {
+      mutateActive((run) => {
+        const prevRec = run.encounters[key];
+        if (!prevRec || !prevRec.evolutionHistory || prevRec.evolutionHistory.length === 0) return run;
+        const nextHistory = prevRec.evolutionHistory.slice(0, -1);
+        const previousSpecies = prevRec.evolutionHistory[prevRec.evolutionHistory.length - 1]!;
+        const nextRec: RouteEncounterRecord = {
+          ...prevRec,
+          speciesConstant: previousSpecies,
+          evolutionHistory: nextHistory.length > 0 ? nextHistory : undefined,
+          updatedAt: new Date().toISOString(),
+        };
+        return {
+          ...run,
+          encounters: { ...run.encounters, [key]: nextRec },
         };
       });
     },
@@ -451,6 +578,8 @@ export function NuzlockeProvider({ children }: { children: React.ReactNode }) {
         deleteRun,
         toggleDupesClause,
         setEncounter,
+        evolveEncounter,
+        undoEvolveEncounter,
         clearEncounter,
         toggleTrainerDefeated,
         setTrainerDefeated,

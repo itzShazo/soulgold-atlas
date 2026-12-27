@@ -1,7 +1,7 @@
 # Soulgold Atlas — CHECKPOINT
 
-**Last updated:** `2026-12-27T23:23:30Z`
-**Status:** **Special Evolution "How to Obtain" Cards & Moves Tab Crash Fix COMPLETE, QA-VERIFIED & READY TO PUSH**
+**Last updated:** `2026-12-27T23:42:30Z`
+**Status:** **Nuzlocke Drag-and-Drop Tiles, Evolution Undo & Interactive Stat Editor COMPLETE, QA-VERIFIED & READY TO PUSH**
 
 ## Repository Details
 - **Repo root:** `.` (`soulgold-atlas`)
@@ -30,13 +30,19 @@
     - Fixed `src/components/RouteDrawer.tsx` so regions with static/gift/special encounters (`Goldenrod City`, `Azalea Town`, `Olivine Lighthouse`, etc.) default to `Encounters` even when they have 0 wild encounter maps.
     - Added `.map-selected-blink` and `.offmap-selected-blink` slow pulsing highlights in `src/index.css` (`prefers-reduced-motion` respected) and wired them in `src/components/RegionMapView.tsx` (taking priority on selected on-map tiles and off-grid dock cards until closing or switching locations/tabs). Removed default browser focus ring (`focus:outline-none`) spotted in QA screenshot (`final_step_195.png`).
     - Verified `npm run typecheck`, `npm run build`, and browser QA (`eevee-starter` → Goldenrod City → re-click stays on `Encounters 6`; Route 29 & `Faraway Island` blink transitions; Close clears all blink classes; fresh Goldenrod click defaults to `Encounters 6`).
-16. **Special Evolution "How to Obtain" Cards & Moves Tab Crash Fix** (this commit):
+16. **Special Evolution "How to Obtain" Cards & Moves Tab Crash Fix** (`7b73792`):
     - Generated `public/data/pre-evolutions.json` (`384` evolved targets, `170` non-plain-level edges across `156` species) and updated `scripts/sync-data.mjs` so future upstream syncs regenerate it automatically.
     - Added `PreEvolutionEntry` in `src/lib/types.ts` and cached `loadPreEvolutions()` in `src/lib/data.ts`.
     - Updated `src/components/SpeciesDetailView.tsx` to show a prominent **How to Obtain (`Special Evolution`)** card directly on evolved Pokémon pages (with clickable pre-evolution chip, condition label, resolved item + mapped locations, move drawer button, and mapped region link), plus backward `From <Pre-Evo>` cards in the **Evolutions** section for all evolved species.
     - Fixed the Moves tab gray-out/crash root cause: `MoveData.abilityBoosts` is `Array<{ ability: string; percent: number }>` in `moves.json` (previously mistyped as `string[]`), causing React to crash and unmount `#root` whenever a boosted move (`Aerial Ace`, `Aura Sphere`, `Bite`, `Air Cutter`, `Crunch`, etc.) was opened. Fixed typing in `src/lib/types.ts` and rendering in `src/components/EntityDetailDrawer.tsx` (`Sharpness (+50%)`, `Iron Fist (+20%)`, etc.).
     - Added `AtlasErrorBoundary` in `src/App.tsx` wrapping the main route views and `EntityDetailDrawer` so future unexpected render errors stay contained to a panel with Retry instead of blanking the app.
     - Verified `npm run verify-data`, `npm run typecheck`, `npm run build`, and browser QA (`24` moves rapidly clicked on `#/moves` with `0` crashes, boost chips clickable; `annihilape`, `kingambit`, `sirfetchd`, `leafeon`, `milotic`, `bulbasaur`, `ivysaur` all verified, `final_step_225.png`).
+17. **Nuzlocke Drag-and-Drop Tiles, Evolution Undo & Interactive Stat Editor** (this commit):
+    - Added `src/lib/pokemon-stats.ts` with all 25 standard natures, EV/IV limits (`252` max/stat, `510` total, `31` IV), budget clamping, and exact Gen 3+ stat formula (including Shedinja HP = 1).
+    - Extended `RouteEncounterRecord` in `src/lib/nuzlocke.tsx` with `evolutionHistory`, `level`, `ability`, `nature`, `moves`, `evs`, `ivs` with strict JSON sanitization, plus `evolveEncounter()` and `undoEvolveEncounter()` multi-step undo helpers.
+    - Created `src/components/NuzlockeMonEditorModal.tsx` (moved `EvolutionControls` here): nickname, level slider/input, status switcher, evolve + multi-step undo evolution, ability selector with descriptions & Soul Gold innate unlock highlights (`Lv 75 / 85 / 95`), nature selector with `▲`/`▼` indicators, 4 searchable move slots (`Learnable` with source tags & `All`), EV sliders (`0–252`, step `4`, clamped to `510`, `Max`/`0`, `Reset EVs`), compact IV inputs (`0–31`), live calculated stats, and notes.
+    - Redesigned `src/components/NuzlockeManagerView.tsx` Team (Alive) / Boxed / Graveyard (Dead) into auto-sized (`minmax(98px, 1fr)`), progression-sorted drag-and-drop PC-box tiles with zero Alive/Box/Dead buttons on tiles, grayscale graveyard sprites, bottom type stripe, 1-click corner Undo Evolution button when history exists, and click-to-edit modal.
+    - Verified `npm run typecheck`, `npm run build`, and browser QA (`dragTo()` across all 3 zones, 2-step evolve + in-modal/corner undo, Lv 90 innate unlocks, HA description, Timid live stat math, Learnable & All move assignment, EV 252+252+6=510 clamping, reload persistence, dark/light themes, `final_step_249.png`).
 
 ## Next Step
 - Ready for ongoing feature polish or upstream data syncs (`npm run sync-data`). GitHub Pages is configured (`workflow`) and live at `https://itzshazo.github.io/soulgold-atlas/`.
