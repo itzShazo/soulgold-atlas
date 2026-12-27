@@ -1,7 +1,7 @@
 # Soulgold Atlas — CHECKPOINT
 
-**Last updated:** `2026-12-27T23:03:20Z`
-**Status:** **Alternate-Form "How to Obtain" Cards (160 Forms) COMPLETE, QA-VERIFIED & PUSHED**
+**Last updated:** `2026-12-27T23:11:30Z`
+**Status:** **Encounters Tab Re-click Fix & Slow-Blinking Selected Location Highlight COMPLETE, QA-VERIFIED & PUSHED**
 
 ## Repository Details
 - **Repo root:** `.` (`soulgold-atlas`)
@@ -24,10 +24,12 @@
 11. **Ability Pokémon List Fix & Innate Unlock Levels (75 / 85 / 95)** (`c69cfb7`) — fixed `AbilityUsageEntry` object schema in `EntityDetailDrawer.tsx` / `types.ts`, added `Lv 75` / `Lv 85` / `Lv 95` badges and tooltips.
 12. **Collapsible Starter Picker, Multi-Option Gift Carousel & Reset Run Confirm** (`5b92b7e`) — collapsible starter picker (no duplicate row underneath), inline nickname edit on Team/Box/Graveyard cards, `resetRun` with inline confirm UI, Route 40 Ash-Greninja + `speciesNotes`, Odd Egg (7 options), Gachapon (27 starters), clickable `SpecialEncounterCard` carousel & hover sprite strips.
 13. **README & GitHub Public Page Refresh** (`af7d617`) — rewrote `README.md` for live app, updated GitHub description, homepage URL, and topics; confirmed Pages live via workflow.
-14. **Alternate-Form "How to Obtain" Cards** (this commit):
-    - Added `src/lib/form-changes.ts` with `45` verified static alternate-form acquisition entries (Creation Trio Origin forms, Primal Dialga, Shadow Lugia, Sky Shaymin, Forces of Nature Therian forms, Ogerpon masks, Urshifu scrolls, Bloodmoon Ursaluna, trophy/gift forms, Rotom appliances, battle shifts, Mega Rayquaza) + dynamic `parseMegaGuideForms()` parsing all `115` Mega Evolution pairs straight from `guides.json` (`0` missing slugs, `baseSlugs`, or items).
-    - Added prominent **How to Obtain** card at the top of `src/components/SpeciesDetailView.tsx` showing badge, base-form link, shift method, clickable required item card with inline mapped map locations (e.g. Origin Dialga → `Adamant Orb` at `Indigo Plateau Pokemon Center` / `Spear Pillar Top`), move button, and guide deep link.
-    - Verified `npm run typecheck`, `npm run build` (`180.89 kB` gzip JS), integrity check (`45` static + `115` Mega, `0` missing), and browser QA (`final_step_187.png`).
+14. **Alternate-Form "How to Obtain" Cards** (`1f87c44`) — `src/lib/form-changes.ts` (`45` static forms + `115` dynamic Mega guide entries, `0` missing), prominent `How to Obtain` card on `SpeciesDetailView.tsx` with clickable base form, item drawer, inline mapped locations, move button, and guide deep link.
+15. **Encounters Tab Re-click Fix & Slow-Blinking Selected Location Highlight** (this commit):
+    - Fixed `src/App.tsx` so clicking the already-selected region ignores redundant navigation (preserving `?tab=encounters`).
+    - Fixed `src/components/RouteDrawer.tsx` so regions with static/gift/special encounters (`Goldenrod City`, `Azalea Town`, `Olivine Lighthouse`, etc.) default to `Encounters` even when they have 0 wild encounter maps.
+    - Added `.map-selected-blink` and `.offmap-selected-blink` slow pulsing highlights in `src/index.css` (`prefers-reduced-motion` respected) and wired them in `src/components/RegionMapView.tsx` (taking priority on selected on-map tiles and off-grid dock cards until closing or switching locations/tabs). Removed default browser focus ring (`focus:outline-none`) spotted in QA screenshot (`final_step_195.png`).
+    - Verified `npm run typecheck`, `npm run build`, and browser QA (`eevee-starter` → Goldenrod City → re-click stays on `Encounters 6`; Route 29 & `Faraway Island` blink transitions; Close clears all blink classes; fresh Goldenrod click defaults to `Encounters 6`).
 
 ## Next Step
 - Ready for ongoing feature polish or upstream data syncs (`npm run sync-data`). GitHub Pages is configured (`workflow`) and live at `https://itzshazo.github.io/soulgold-atlas/`.

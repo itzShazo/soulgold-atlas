@@ -232,13 +232,15 @@ export function RouteDrawer({
   const region = core.regionById.get(regionId);
   const mapping = core.locationMap.regions[regionId];
   const encounterMaps = mapping?.encounterMaps ?? [];
+  const specialEncounters = SPECIAL_ENCOUNTERS_BY_REGION.get(regionId) ?? [];
+  const hasAnyEncounters = encounterMaps.length > 0 || specialEncounters.length > 0;
   const trainerLocations = mapping?.trainerLocations ?? [];
   const regionItems = core.itemsByRegionId.get(regionId) ?? [];
   const regionMachines = core.machinesByRegionId.get(regionId) ?? [];
 
   const [tab, setTab] = useState<DrawerTab>(() => {
     if (initialTab) return initialTab;
-    if (encounterMaps.length > 0) return 'encounters';
+    if (hasAnyEncounters) return 'encounters';
     if (trainerLocations.length > 0) return 'trainers';
     return 'items';
   });
@@ -261,7 +263,7 @@ export function RouteDrawer({
 
   useEffect(() => {
     if (initialTab) setTab(initialTab);
-    else if (encounterMaps.length > 0) setTab('encounters');
+    else if (hasAnyEncounters) setTab('encounters');
     else if (trainerLocations.length > 0) setTab('trainers');
     else setTab('items');
     if (initialSubMap && encounterMaps.includes(initialSubMap)) {

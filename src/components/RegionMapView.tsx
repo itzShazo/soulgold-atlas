@@ -783,7 +783,7 @@ export function RegionMapView({
                   <g
                     key={region.id}
                     data-region-id={region.id}
-                    className="cursor-pointer"
+                    className="cursor-pointer focus:outline-none"
                     onMouseEnter={() => setHoveredId(region.id)}
                     onFocus={() => setHoveredId(region.id)}
                     onClick={() => onSelectRegion(region.id)}
@@ -815,10 +815,10 @@ export function RegionMapView({
                                 : 'transparent'
                         }
                         fillOpacity={
-                          isMatched
-                            ? 0.42
-                            : isSelected
-                              ? 0.3
+                          isSelected
+                            ? 0.72
+                            : isMatched
+                              ? 0.42
                               : isHardHighlight
                                 ? 0.34
                                 : isHovered
@@ -826,16 +826,24 @@ export function RegionMapView({
                                   : 0
                         }
                         stroke={
-                          isMatched || isSelected
-                            ? '#f6d586'
-                            : isHardHighlight
-                              ? '#ff9d95'
-                              : isHovered
-                                ? '#ffffff'
-                                : 'none'
+                          isSelected
+                            ? '#fff3c4'
+                            : isMatched
+                              ? '#f6d586'
+                              : isHardHighlight
+                                ? '#ff9d95'
+                                : isHovered
+                                  ? '#ffffff'
+                                  : 'none'
                         }
-                        strokeWidth={showOutline ? 0.7 : 0}
-                        className={isMatched || isHardHighlight ? 'map-cell-highlight' : undefined}
+                        strokeWidth={isSelected ? 1 : showOutline ? 0.7 : 0}
+                        className={
+                          isSelected
+                            ? 'map-selected-blink'
+                            : isMatched || isHardHighlight
+                              ? 'map-cell-highlight'
+                              : undefined
+                        }
                       />
                     ))}
                   </g>
@@ -875,11 +883,13 @@ export function RegionMapView({
                   onMouseLeave={() => setHoveredId(null)}
                   onClick={() => onSelectRegion(area.id)}
                   className={`flex flex-col items-start gap-1 rounded-md border px-2.5 py-2 text-left transition-colors ${
-                    isSelected || isMatched
-                      ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)]'
-                      : isHardHighlight
-                        ? 'border-[var(--sg-danger)] bg-[var(--sg-danger-soft)]'
-                        : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
+                    isSelected
+                      ? 'offmap-selected-blink border-[var(--sg-amber-bright)] bg-[var(--sg-amber-soft)]'
+                      : isMatched
+                        ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)]'
+                        : isHardHighlight
+                          ? 'border-[var(--sg-danger)] bg-[var(--sg-danger-soft)]'
+                          : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-1.5">

@@ -185,7 +185,10 @@ export default function App() {
                   selectedRegionId={selectedRegionId}
                   selectedSubMap={selectedSubMap}
                   selectedTab={selectedTab}
-                  onSelectRegion={(regionId) => navigate('map', null, { region: regionId })}
+                  onSelectRegion={(regionId) => {
+                    if (regionId === selectedRegionId) return;
+                    navigate('map', null, { region: regionId });
+                  }}
                   onCloseRegion={() => navigate('map', null, undefined, true)}
                 />
               )}
