@@ -27,7 +27,8 @@ import {
   prettifyConstant,
 } from '../lib/format';
 import { type EncounterStatus, type MonLifeStatus, useNuzlocke } from '../lib/nuzlocke';
-import { pokemonHref } from '../lib/router';
+import { buildHref, pokemonHref } from '../lib/router';
+import { SPECIAL_ENCOUNTERS_BY_REGION } from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
 import {
   type Difficulty,
@@ -224,7 +225,12 @@ export function RouteDrawer({
         <nav className="flex border-b border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 pt-1.5">
           {(
             [
-              { id: 'encounters', label: 'Encounters', icon: Compass, count: encounterMaps.length },
+              {
+                id: 'encounters',
+                label: 'Encounters',
+                icon: Compass,
+                count: encounterMaps.length + (SPECIAL_ENCOUNTERS_BY_REGION.get(regionId)?.length ?? 0),
+              },
               { id: 'trainers', label: 'Trainers', icon: Swords, count: totalTrainerCount },
               { id: 'items', label: 'Items & TMs', icon: Backpack, count: totalItemCount },
             ] as const
@@ -257,12 +263,67 @@ export function RouteDrawer({
           {/* ---------------- ENCOUNTERS TAB ---------------- */}
           {tab === 'encounters' && (
             <div className="flex flex-col gap-3.5">
+              {/* Static Legendary / Mythical / Gift / Trade Encounters */}
+              {(SPECIAL_ENCOUNTERS_BY_REGION.get(regionId)?.length ?? 0) > 0 && (
+                <div className="overflow-hidden rounded-md border border-[var(--sg-amber)]/45 bg-[var(--sg-surface)]">
+                  <div className="flex items-center justify-between border-b border-[var(--sg-amber)]/35 bg-[var(--sg-amber-soft)] px-3 py-1.5">
+                    <span className="inline-flex items-center gap-1.5 font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-amber-bright)]">
+                      <Sparkles className="h-3 w-3" /> Static, Gift &amp; Special
+                    </span>
+                    <span className="font-mono-data text-[10px] text-[var(--sg-amber-bright)]">
+                      {SPECIAL_ENCOUNTERS_BY_REGION.get(regionId)!.length}
+                    </span>
+                  </div>
+                  <ul className="divide-y divide-[var(--sg-border)]/70">
+                    {SPECIAL_ENCOUNTERS_BY_REGION.get(regionId)!.map((se) => {
+                      const sp = resolveSpecies(core, se.speciesConstant);
+                      return (
+                        <li key={se.id} className="flex flex-col gap-1.5 px-3 py-2.5">
+                          <div className="flex items-center gap-2.5">
+                            <PokemonSprite src={sp?.sprite} alt={se.label} size={32} />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <a
+                                  href={pokemonHref(se.slug)}
+                                  className="text-xs font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
+                                >
+                                  {se.label}
+                                </a>
+                                <span className="rounded border border-[var(--sg-amber)]/40 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-amber-bright)]">
+                                  {se.kind}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[11px] leading-snug text-[var(--sg-text-secondary)]">
+                                {se.condition}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex justify-end">
+                            <a
+                              href={buildHref('guides', null, {
+                                doc: se.guideSlug,
+                                section: se.guideSection,
+                              })}
+                              className="text-[11px] font-semibold text-[var(--sg-teal)] hover:underline"
+                            >
+                              Full unlock conditions →
+                            </a>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
               {encounterMaps.length === 0 ? (
-                <PanelEmpty
-                  icon={<Compass className="h-6 w-6" />}
-                  title="No wild encounters here"
-                  description="Check the Trainers or Items & TMs tabs for activities in this location."
-                />
+                (SPECIAL_ENCOUNTERS_BY_REGION.get(regionId)?.length ?? 0) === 0 ? (
+                  <PanelEmpty
+                    icon={<Compass className="h-6 w-6" />}
+                    title="No wild encounters here"
+                    description="Check the Trainers or Items & TMs tabs for activities in this location."
+                  />
+                ) : null
               ) : (
                 <>
                   {/* Sub-area switcher (handles duplicate names like Route 34 / Foggy Shore & dungeon floors) */}

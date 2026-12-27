@@ -28,6 +28,11 @@ html[data-theme="dark"] {
   --sg-info: #6cb6e2;
   --sg-info-soft: rgba(108, 182, 226, 0.16);
   --sg-map-bezel: #061014;
+  --sg-map-header-text: #f6d586;
+  --sg-map-header-muted: #9ec0c4;
+  --sg-map-pill-bg: #15313b;
+  --sg-map-pill-text: #eef5f3;
+  --sg-map-bezel-inset: rgba(0, 0, 0, 0.55);
   --sg-backdrop: rgba(4, 12, 16, 0.72);
   --sg-shadow: 0 12px 32px rgba(2, 9, 12, 0.48);
   color-scheme: dark;
@@ -59,7 +64,12 @@ html[data-theme="light"] {
   --sg-danger-soft: rgba(193, 68, 60, 0.13);
   --sg-info: #226b9a;
   --sg-info-soft: rgba(34, 107, 154, 0.12);
-  --sg-map-bezel: #22353b;
+  --sg-map-bezel: #e1d8c0;
+  --sg-map-header-text: #8c5c08;
+  --sg-map-header-muted: #53686f;
+  --sg-map-pill-bg: #fffdf7;
+  --sg-map-pill-text: #162a31;
+  --sg-map-bezel-inset: rgba(74, 64, 40, 0.18);
   --sg-backdrop: rgba(18, 30, 34, 0.5);
   --sg-shadow: 0 12px 28px rgba(38, 34, 22, 0.18);
   color-scheme: light;
@@ -134,10 +144,11 @@ html[data-theme="light"] {
 
 .pokenav-bezel {
   background-color: var(--sg-map-bezel);
-  border: 3px solid var(--sg-border-strong);
+  border: 2.5px solid var(--sg-border-strong);
   box-shadow:
-    inset 0 2px 8px rgba(0, 0, 0, 0.55),
-    0 3px 0 var(--sg-bevel-dark);
+    inset 0 2px 6px var(--sg-map-bezel-inset),
+    inset 0 1px 0 var(--sg-bevel-light),
+    0 2px 0 var(--sg-bevel-dark);
 }
 
 .pokenav-btn {

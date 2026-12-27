@@ -7,16 +7,20 @@ import {
   Heart,
   MapPin,
   Plus,
+  RotateCcw,
   Shield,
   Skull,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { type AtlasCoreData, resolveSpecies } from '../lib/data';
 import { type EncounterStatus, type MonLifeStatus, computeActiveLevelCap, useNuzlocke } from '../lib/nuzlocke';
-import { mapHref, pokemonHref } from '../lib/router';
+import { NUZLOCKE_ENCOUNTER_LOG_ORDER, STARTER_ENCOUNTER_KEY } from '../lib/progression';
+import { buildHref, mapHref, pokemonHref } from '../lib/router';
+import { STARTER_SPECIES } from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
-import { PanelEmpty, PokemonSprite, StatusDot } from './Badges';
+import { PanelEmpty, PokemonSprite, StatusDot, TypeBadge } from './Badges';
 
 export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
   const { difficulty } = useUi();
@@ -29,6 +33,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
     deleteRun,
     toggleDupesClause,
     setEncounter,
+    clearEncounter,
     toggleBadge,
     exportJson,
     importJson,
@@ -46,19 +51,27 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
     [core.gymCaps, activeRun, difficulty]
   );
 
+  const starterRec = activeRun.encounters[STARTER_ENCOUNTER_KEY];
+  const slotByKey = useMemo(
+    () => new Map(NUZLOCKE_ENCOUNTER_LOG_ORDER.map((s) => [s.key, s])),
+    []
+  );
+
   // Split caught encounters into Alive / Boxed / Dead
   const { alive, boxed, dead } = useMemo(() => {
-    const a: Array<{ mapKey: string; label: string; regionId: string; rec: typeof activeRun.encounters[string] }> = [];
+    const a: Array<{ mapKey: string; label: string; regionId: string; isWild: boolean; rec: typeof activeRun.encounters[string] }> = [];
     const b: typeof a = [];
     const d: typeof a = [];
 
     for (const [mapKey, rec] of Object.entries(activeRun.encounters)) {
       if (rec.status !== 'caught') continue;
+      const slot = slotByKey.get(mapKey);
       const encInfo = core.locationMap.encounters[mapKey];
       const item = {
         mapKey,
-        label: encInfo?.subAreaLabel ?? encInfo?.displayName ?? mapKey,
-        regionId: encInfo?.regionId ?? '',
+        label: slot?.label ?? encInfo?.subAreaLabel ?? encInfo?.displayName ?? mapKey,
+        regionId: slot?.regionId ?? encInfo?.regionId ?? '',
+        isWild: Boolean(encInfo),
         rec,
       };
       const ls = rec.lifeStatus ?? 'alive';
@@ -67,18 +80,16 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
       else a.push(item);
     }
     return { alive: a, boxed: b, dead: d };
-  }, [activeRun.encounters, core.locationMap.encounters]);
+  }, [activeRun.encounters, core.locationMap.encounters, slotByKey]);
 
   const encounterRows = useMemo(() => {
-    return Object.entries(core.locationMap.encounters)
-      .map(([mapKey, info]) => ({
-        mapKey,
-        info,
-        rec: activeRun.encounters[mapKey],
-        status: (activeRun.encounters[mapKey]?.status ?? 'pending') as EncounterStatus,
-      }))
-      .filter((row) => logFilter === 'all' || row.status === logFilter);
-  }, [core.locationMap.encounters, activeRun.encounters, logFilter]);
+    return NUZLOCKE_ENCOUNTER_LOG_ORDER.map((slot, index) => ({
+      order: index + 1,
+      slot,
+      rec: activeRun.encounters[slot.key],
+      status: (activeRun.encounters[slot.key]?.status ?? 'pending') as EncounterStatus,
+    })).filter((row) => logFilter === 'all' || row.status === logFilter);
+  }, [activeRun.encounters, logFilter]);
 
   const uniqueDexCount = core.speciesByDex.size;
   const caughtDexCount = useMemo(() => {
@@ -333,6 +344,106 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
         </div>
       </section>
 
+      {/* Starter Pokémon Picker */}
+      <section className="pokenav-panel rounded-lg p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="inline-flex items-center gap-1.5 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
+              <Sparkles className="h-3.5 w-3.5" /> Starter Pokémon
+            </h2>
+            <p className="mt-0.5 text-[11px] text-[var(--sg-muted)]">
+              Logs as your <strong className="text-[var(--sg-text)]">New Bark Town (Starter)</strong>{' '}
+              encounter, marks Oak&apos;s Dex, and tracks in your Team / Box / Graveyard.
+            </p>
+          </div>
+          {starterRec && (
+            <button
+              type="button"
+              onClick={() => clearEncounter(STARTER_ENCOUNTER_KEY)}
+              className="inline-flex items-center gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[10px] font-medium text-[var(--sg-muted)] hover:border-[var(--sg-danger)] hover:text-[var(--sg-danger)]"
+            >
+              <RotateCcw className="h-3 w-3" /> Reset starter
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {STARTER_SPECIES.map((st) => {
+            const sp = resolveSpecies(core, st.constant);
+            const selected =
+              starterRec?.status === 'caught' && starterRec.speciesConstant === st.constant;
+            return (
+              <button
+                key={st.constant}
+                type="button"
+                onClick={() =>
+                  setEncounter(STARTER_ENCOUNTER_KEY, {
+                    status: 'caught',
+                    speciesConstant: st.constant,
+                    lifeStatus: starterRec?.lifeStatus ?? 'alive',
+                  })
+                }
+                className={`flex items-center gap-3 rounded-lg border-2 px-3.5 py-2.5 text-left transition-all ${
+                  selected
+                    ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)] shadow-sm'
+                    : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
+                }`}
+              >
+                <PokemonSprite src={sp?.sprite} alt={st.name} size={48} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-[var(--sg-text)]">{st.name}</span>
+                    {selected && (
+                      <span className="rounded bg-[var(--sg-amber)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#09161b]">
+                        Chosen
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1">
+                    <TypeBadge type={st.type} compact />
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {starterRec?.status === 'caught' && (
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_240px]">
+            <input
+              type="text"
+              value={starterRec.nickname ?? ''}
+              onChange={(e) => setEncounter(STARTER_ENCOUNTER_KEY, { nickname: e.target.value })}
+              placeholder="Starter nickname (optional)…"
+              className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-1.5 text-xs text-[var(--sg-text)] placeholder:text-[var(--sg-muted)] focus:border-[var(--sg-amber)] focus:outline-none"
+            />
+            <div className="flex overflow-hidden rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]">
+              {(['alive', 'boxed', 'dead'] as MonLifeStatus[]).map((ls) => {
+                const active = (starterRec.lifeStatus ?? 'alive') === ls;
+                return (
+                  <button
+                    key={ls}
+                    type="button"
+                    onClick={() => setEncounter(STARTER_ENCOUNTER_KEY, { lifeStatus: ls })}
+                    className={`flex-1 py-1.5 text-[11px] font-semibold capitalize ${
+                      active
+                        ? ls === 'alive'
+                          ? 'bg-[var(--sg-success-soft)] text-[var(--sg-success)]'
+                          : ls === 'dead'
+                            ? 'bg-[var(--sg-danger-soft)] text-[var(--sg-danger)]'
+                            : 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
+                        : 'text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
+                    }`}
+                  >
+                    {ls}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Gym Badges & Auto-Calculated Level Caps */}
       <section className="pokenav-panel rounded-lg p-4">
         <h2 className="mb-3 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
@@ -392,7 +503,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                 <PanelEmpty title="None yet" description="Mark encounters Caught in any Route Drawer." />
               ) : (
                 <ul className="flex flex-col gap-2">
-                  {col.list.map(({ mapKey, label, regionId, rec }) => {
+                  {col.list.map(({ mapKey, label, regionId, isWild, rec }) => {
                     const sp = rec.speciesConstant ? resolveSpecies(core, rec.speciesConstant) : null;
                     return (
                       <li
@@ -417,7 +528,11 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                               )}
                             </div>
                             <a
-                              href={regionId ? mapHref(regionId, mapKey, 'encounters') : '#/map'}
+                              href={
+                                regionId
+                                  ? mapHref(regionId, isWild ? mapKey : null, 'encounters')
+                                  : '#/map'
+                              }
                               className="inline-flex items-center gap-1 text-[10px] text-[var(--sg-muted)] hover:text-[var(--sg-teal)]"
                             >
                               <MapPin className="h-2.5 w-2.5" /> {label}
@@ -450,12 +565,17 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
         })}
       </section>
 
-      {/* Encounter Log */}
+      {/* Encounter Log — Audited canonical playthrough order (all 132 wild + 17 starter/gift/trade slots) */}
       <section className="pokenav-panel rounded-lg p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
-            Route Encounter Log ({encounterRows.length})
-          </h2>
+          <div>
+            <h2 className="font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
+              Encounter Log ({encounterRows.length} / {NUZLOCKE_ENCOUNTER_LOG_ORDER.length})
+            </h2>
+            <p className="mt-0.5 text-[10px] text-[var(--sg-muted)]">
+              Ordered by expected progression — covers starter, all 132 wild maps, gifts &amp; trades.
+            </p>
+          </div>
           <div className="flex flex-wrap gap-1">
             {(['all', 'caught', 'missed', 'skipped', 'pending'] as const).map((f) => (
               <button
@@ -474,23 +594,43 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
           </div>
         </div>
 
-        <div className="max-h-[420px] overflow-y-auto">
+        <div className="max-h-[520px] overflow-y-auto">
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 bg-[var(--sg-surface)]">
               <tr className="border-b border-[var(--sg-border)] text-[10px] uppercase text-[var(--sg-muted)]">
+                <th className="py-1.5 pr-2 w-10">#</th>
                 <th className="py-1.5 pr-3">Area</th>
+                <th className="py-1.5 pr-3">Type</th>
                 <th className="py-1.5 pr-3">Status</th>
                 <th className="py-1.5 pr-3">Species / Nickname</th>
-                <th className="py-1.5 text-right">Map</th>
+                <th className="py-1.5 text-right">Links</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--sg-border)]/60">
-              {encounterRows.map(({ mapKey, info, rec, status }) => {
+              {encounterRows.map(({ order, slot, rec, status }) => {
                 const sp = rec?.speciesConstant ? resolveSpecies(core, rec.speciesConstant) : null;
                 return (
-                  <tr key={mapKey} className="hover:bg-[var(--sg-surface-hover)]/40">
+                  <tr key={slot.key} className="hover:bg-[var(--sg-surface-hover)]/40">
+                    <td className="py-1.5 pr-2 font-mono-data text-[10px] text-[var(--sg-muted)]">
+                      {order}
+                    </td>
                     <td className="py-1.5 pr-3 font-medium text-[var(--sg-text)]">
-                      {info.subAreaLabel}
+                      {slot.label}
+                    </td>
+                    <td className="py-1.5 pr-3">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                          slot.kind === 'starter'
+                            ? 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
+                            : slot.kind === 'gift'
+                              ? 'bg-[var(--sg-teal-soft)] text-[var(--sg-teal)]'
+                              : slot.kind === 'trade'
+                                ? 'bg-[var(--sg-info-soft)] text-[var(--sg-info)]'
+                                : 'bg-[var(--sg-bg-subtle)] text-[var(--sg-muted)]'
+                        }`}
+                      >
+                        {slot.kind}
+                      </span>
                     </td>
                     <td className="py-1.5 pr-3">
                       <span className="inline-flex items-center gap-1.5 capitalize text-[var(--sg-text-secondary)]">
@@ -511,13 +651,26 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                         <span className="text-[var(--sg-muted)]">—</span>
                       )}
                     </td>
-                    <td className="py-1.5 text-right">
-                      <a
-                        href={mapHref(info.regionId, mapKey, 'encounters')}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--sg-teal)] hover:underline"
-                      >
-                        Open →
-                      </a>
+                    <td className="py-1.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2.5">
+                        {slot.guideSlug && (
+                          <a
+                            href={buildHref('guides', null, {
+                              doc: slot.guideSlug,
+                              section: slot.guideSection,
+                            })}
+                            className="text-[11px] font-medium text-[var(--sg-amber-bright)] hover:underline"
+                          >
+                            Guide
+                          </a>
+                        )}
+                        <a
+                          href={mapHref(slot.regionId, slot.mapKey ?? null, 'encounters')}
+                          className="text-[11px] font-medium text-[var(--sg-teal)] hover:underline"
+                        >
+                          Map →
+                        </a>
+                      </div>
                     </td>
                   </tr>
                 );

@@ -7,6 +7,8 @@ import {
   Moon,
   Search,
   Shield,
+  Sparkles,
+  Star,
   Sun,
   Swords,
   X,
@@ -15,6 +17,8 @@ import { mapUrl } from '../lib/assets';
 import { type AtlasCoreData, resolveSpecies } from '../lib/data';
 import { formatLevelRange, formatMethodLabel } from '../lib/format';
 import { computeActiveLevelCap, useNuzlocke } from '../lib/nuzlocke';
+import { buildHref, pokemonHref } from '../lib/router';
+import { SPECIAL_ENCOUNTERS_BY_REGION } from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
 import { type SpeciesSummary, type TrainerEntry, trainerKey } from '../lib/types';
 import { PokemonSprite, StatusDot } from './Badges';
@@ -479,14 +483,14 @@ export function RegionMapView({
 
       {/* Clean 28×15 PokéNav Pixel-Art Map */}
       <section className="pokenav-bezel relative min-w-0 overflow-hidden rounded-xl p-1.5 sm:p-2.5">
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] text-[#9ec0c4]">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] text-[var(--sg-map-header-muted)]">
           <div className="flex items-center gap-2">
             <Compass className="h-3.5 w-3.5 text-[var(--sg-amber)]" />
-            <span className="font-pixel text-[10px] uppercase tracking-wider text-[#f6d586]">
+            <span className="font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-map-header-text)]">
               Johto Region
             </span>
             {selectedRegionId && previewRegion && previewRegion.id !== selectedRegionId && (
-              <span className="rounded bg-[#15313b] px-2 py-0.5 text-[10px] font-semibold text-[#eef5f3]">
+              <span className="rounded border border-[var(--sg-border)] bg-[var(--sg-map-pill-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--sg-map-pill-text)]">
                 {previewRegion.name}
                 {previewStats?.trainerCount
                   ? ` · ${previewStats.trainerCount} trainer${previewStats.trainerCount === 1 ? '' : 's'}`
@@ -496,27 +500,27 @@ export function RegionMapView({
             )}
           </div>
 
-            <div className="flex items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-data text-[10px] font-semibold ${
-                  timeOfDay === 'Night'
-                    ? 'bg-indigo-950/80 text-sky-200 ring-1 ring-inset ring-sky-400/40'
-                    : 'bg-amber-950/60 text-amber-200 ring-1 ring-inset ring-amber-400/40'
-                }`}
-              >
-                {timeOfDay === 'Night' ? <Moon className="h-2.5 w-2.5" /> : <Sun className="h-2.5 w-2.5" />}
-                {timeOfDay.toUpperCase()}
-              </span>
-              <span className="hidden text-[10px] text-[#9ec0c4] sm:inline">
-                Hover to preview · Click to open
-              </span>
-            </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono-data text-[10px] font-semibold ${
+                timeOfDay === 'Night'
+                  ? 'border-[var(--sg-info)]/40 bg-[var(--sg-info-soft)] text-[var(--sg-info)]'
+                  : 'border-[var(--sg-amber)]/40 bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
+              }`}
+            >
+              {timeOfDay === 'Night' ? <Moon className="h-2.5 w-2.5" /> : <Sun className="h-2.5 w-2.5" />}
+              {timeOfDay.toUpperCase()}
+            </span>
+            <span className="hidden text-[10px] text-[var(--sg-map-header-muted)] sm:inline">
+              Hover to preview · Click to open
+            </span>
           </div>
+        </div>
 
-          <div
-            className="map-scanlines relative w-full overflow-x-auto rounded-md bg-[#0a1b22]"
-            onMouseLeave={() => setHoveredId(null)}
-          >
+        <div
+          className="map-scanlines relative w-full overflow-x-auto rounded-md border border-[var(--sg-border)] bg-[#0a1b22]"
+          onMouseLeave={() => setHoveredId(null)}
+        >
             <svg
               viewBox={`0 0 ${viewW} ${viewH}`}
               className="block h-auto w-full min-w-[420px] lg:min-w-0 select-none"
@@ -747,10 +751,62 @@ export function RegionMapView({
                     <Clock className="h-2.5 w-2.5" /> Day ≠ Night
                   </span>
                 )}
+                {(SPECIAL_ENCOUNTERS_BY_REGION.get(previewRegion.id)?.length ?? 0) > 0 && (
+                  <span className="inline-flex items-center gap-0.5 rounded border border-[var(--sg-amber)]/50 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 font-semibold text-[var(--sg-amber-bright)]">
+                    <Star className="h-2.5 w-2.5" />
+                    {SPECIAL_ENCOUNTERS_BY_REGION.get(previewRegion.id)!.length} Special
+                  </span>
+                )}
               </div>
             </header>
 
             <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3 text-xs">
+              {/* Special / Static / Gift / Trade preview */}
+              {(SPECIAL_ENCOUNTERS_BY_REGION.get(previewRegion.id)?.length ?? 0) > 0 && (
+                <div>
+                  <h3 className="mb-1.5 flex items-center gap-1.5 font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-amber-bright)]">
+                    <Sparkles className="h-3 w-3" /> Static &amp; Special (
+                    {SPECIAL_ENCOUNTERS_BY_REGION.get(previewRegion.id)!.length})
+                  </h3>
+                  <ul className="flex flex-col gap-1.5">
+                    {SPECIAL_ENCOUNTERS_BY_REGION.get(previewRegion.id)!.map((se) => {
+                      const sp = resolveSpecies(core, se.speciesConstant);
+                      return (
+                        <li
+                          key={se.id}
+                          className="flex flex-col gap-1 rounded-md border border-[var(--sg-amber)]/35 bg-[var(--sg-amber-soft)]/50 px-2.5 py-1.5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <PokemonSprite src={sp?.sprite} alt={se.label} size={24} />
+                            <a
+                              href={pokemonHref(se.slug)}
+                              className="truncate text-[11px] font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
+                            >
+                              {se.label}
+                            </a>
+                            <span className="ml-auto shrink-0 rounded bg-[var(--sg-surface)] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[var(--sg-amber-bright)]">
+                              {se.kind}
+                            </span>
+                          </div>
+                          <p className="text-[10px] leading-snug text-[var(--sg-text-secondary)]">
+                            {se.condition}{' '}
+                            <a
+                              href={buildHref('guides', null, {
+                                doc: se.guideSlug,
+                                section: se.guideSection,
+                              })}
+                              className="font-semibold text-[var(--sg-teal)] underline"
+                            >
+                              Guide →
+                            </a>
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
               {/* Trainers preview */}
               <div>
                 <h3 className="mb-1.5 flex items-center gap-1.5 font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-amber-bright)]">

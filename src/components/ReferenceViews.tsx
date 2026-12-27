@@ -27,7 +27,7 @@ import {
   slugify,
 } from '../lib/format';
 import { useNuzlocke } from '../lib/nuzlocke';
-import { mapHref, pokemonHref } from '../lib/router';
+import { mapHref, pokemonHref, useRoute } from '../lib/router';
 import { useUi } from '../lib/ui-state';
 import { type FrontierData, type GuideEntry, trainerKey } from '../lib/types';
 import { CategoryBadge, ItemIcon, PanelEmpty, PokemonSprite, TypeBadge } from './Badges';
@@ -1094,9 +1094,13 @@ function extractHeadingText(node: ReactNode): string {
 
 export function GuidesView() {
   const { openEntity } = useUi();
+  const route = useRoute();
   const [guides, setGuides] = useState<GuideEntry[] | null>(null);
   const [activeSlug, setActiveSlug] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+
+  const requestedDoc = route.page === 'guides' ? route.query.get('doc') : null;
+  const requestedSection = route.page === 'guides' ? route.query.get('section') : null;
 
   useEffect(() => {
     let active = true;
@@ -1105,13 +1109,35 @@ export function GuidesView() {
         if (!active) return;
         const sorted = [...list].sort((a, b) => a.order - b.order);
         setGuides(sorted);
-        setActiveSlug(sorted[0]?.slug ?? '');
+        const initial =
+          requestedDoc && sorted.some((g) => g.slug === requestedDoc)
+            ? requestedDoc
+            : sorted[0]?.slug ?? '';
+        setActiveSlug(initial);
       })
       .catch((e) => active && setError(e instanceof Error ? e.message : 'Failed to load guides.'));
     return () => {
       active = false;
     };
-  }, []);
+  }, [requestedDoc]);
+
+  useEffect(() => {
+    if (!guides || !requestedDoc) return;
+    if (guides.some((g) => g.slug === requestedDoc)) {
+      setActiveSlug(requestedDoc);
+    }
+  }, [guides, requestedDoc]);
+
+  useEffect(() => {
+    if (!guides || !activeSlug || !requestedSection) return;
+    const timer = window.setTimeout(() => {
+      const target =
+        document.getElementById(`guide-${requestedSection}`) ??
+        document.getElementById(requestedSection);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [guides, activeSlug, requestedSection]);
 
   const current = guides?.find((g) => g.slug === activeSlug) ?? null;
 
