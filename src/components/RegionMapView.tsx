@@ -17,15 +17,44 @@ import { mapUrl } from '../lib/assets';
 import { type AtlasCoreData, resolveSpecies } from '../lib/data';
 import { formatLevelRange, formatMethodLabel } from '../lib/format';
 import { computeActiveLevelCap, useNuzlocke } from '../lib/nuzlocke';
-import { buildHref, pokemonHref } from '../lib/router';
+import { buildHref, mapHref, pokemonHref } from '../lib/router';
 import {
+  SPECIAL_ENCOUNTERS,
   SPECIAL_ENCOUNTERS_BY_REGION,
   SPECIAL_ENCOUNTERS_BY_SPECIES,
+  type SpecialEncounter,
 } from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
 import { type SpeciesSummary, type TrainerEntry, trainerKey } from '../lib/types';
 import { PokemonSprite, StatusDot } from './Badges';
 import { RouteDrawer } from './RouteDrawer';
+
+const FEATURED_SPECIAL_IDS = [
+  'leg-roaming-beasts',
+  'leg-ho-oh',
+  'leg-lugia',
+  'leg-celebi',
+  'leg-mew',
+  'leg-mewtwo',
+  'leg-primal-dialga',
+  'leg-darkrai',
+  'cafe-chi-yu',
+  'leg-paradox',
+] as const;
+
+interface NotableBattleItem {
+  id: string;
+  label: string;
+  sublabel: string;
+  constant: string;
+  regionId: string;
+  aceLevel: number;
+  hasHardDiff: boolean;
+  sprite: string | null;
+  defeated: boolean;
+  badgeSlot?: number;
+  isNext?: boolean;
+}
 
 interface RegionHoverData {
   encounterCount: number;
@@ -90,6 +119,8 @@ export function RegionMapView({
   const { activeRun, getRegionNuzlockeStatus, isDupeSpecies } = useNuzlocke();
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [sidebarHoveredId, setSidebarHoveredId] = useState<string | null>(null);
+  const [encounterTab, setEncounterTab] = useState<'featured' | 'legendary' | 'mythical' | 'gift'>('featured');
   const [highlightQuery, setHighlightQuery] = useState('');
   const [selectedSpecies, setSelectedSpecies] = useState<SpeciesSummary | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -296,6 +327,137 @@ export function RegionMapView({
       hasOffMapMatch: offMap,
     };
   }, [selectedSpecies, highlightQuery, core, timeOfDay]);
+
+  const offMapIdSet = useMemo(
+    () => new Set(core.mapRegions.offMap.map((r) => r.id)),
+    [core.mapRegions.offMap]
+  );
+
+  // Notable bosses (8 Gyms, Blaine, Lance, Mt. Silver Final Rival) linked to map + active Nuzlocke progress
+  const notableBattles = useMemo<NotableBattleItem[]>(() => {
+    const locToRegion = new Map<string, string>();
+    for (const [rid, info] of Object.entries(core.locationMap.regions)) {
+      for (const loc of info.trainerLocations ?? []) {
+        if (!locToRegion.has(loc)) locToRegion.set(loc, rid);
+      }
+    }
+
+    const resolveTr = (constant: string) =>
+      core.trainerByKey.get(trainerKey(constant, difficulty)) ??
+      core.trainerByKey.get(trainerKey(constant, 'Normal')) ??
+      core.trainerByKey.get(trainerKey(constant, 'Hard'));
+
+    const items: NotableBattleItem[] = [];
+    const pushBoss = (
+      id: string,
+      label: string,
+      sublabel: string,
+      constant: string,
+      location: string,
+      normalAce: number,
+      hardAce: number,
+      badgeSlot?: number
+    ) => {
+      const regionId = locToRegion.get(location);
+      if (!regionId) return;
+      const tr = resolveTr(constant);
+      const hardTr = core.trainerByKey.get(trainerKey(constant, 'Hard'));
+      const defeated =
+        Boolean(badgeSlot && activeRun.badgesEarned.includes(badgeSlot)) ||
+        Boolean(tr && activeRun.defeatedTrainers[trainerKey(tr.constant, tr.difficulty)]);
+      items.push({
+        id,
+        label,
+        sublabel,
+        constant,
+        regionId,
+        aceLevel: difficulty === 'Hard' ? hardAce : normalAce,
+        hasHardDiff: Boolean(hardTr || hardAce !== normalAce),
+        sprite: tr?.sprite ?? null,
+        defeated,
+        badgeSlot,
+      });
+    };
+
+    for (const b of core.gymCaps.badges) {
+      if (b.kind === 'fixed' && b.constant && b.location) {
+        pushBoss(
+          `badge-${b.slot}`,
+          b.label,
+          `Badge ${b.slot}`,
+          b.constant,
+          b.location,
+          b.normalAce,
+          b.hardAce,
+          b.slot
+        );
+      } else if (b.slot === 5) {
+        const tier = core.gymCaps.scaledPool.tiers[0];
+        if (tier) {
+          for (const leader of tier.leaders) {
+            pushBoss(
+              `scaled-${leader.leader.toLowerCase()}`,
+              leader.leader,
+              'Scaled Gym',
+              leader.constant,
+              leader.location,
+              leader.normalAce,
+              leader.hardAce
+            );
+          }
+        }
+      }
+    }
+
+    const postTargets = new Set([
+      'TRAINER_BLAINE_OLIVINE',
+      'TRAINER_LANCE_1',
+      'TRAINER_RIVAL_GOLD_FINAL',
+    ]);
+    for (const p of core.gymCaps.postBadge) {
+      if (!postTargets.has(p.constant)) continue;
+      const label =
+        p.constant === 'TRAINER_RIVAL_GOLD_FINAL'
+          ? 'Gold / Crystal'
+          : p.constant === 'TRAINER_BLAINE_OLIVINE'
+            ? 'Blaine'
+            : 'Lance';
+      const sublabel =
+        p.tier === 'post-8th' ? 'Post-8th' : p.tier === 'league' ? 'Champion' : 'Final Rival';
+      pushBoss(
+        `post-${p.constant}`,
+        label,
+        sublabel,
+        p.constant,
+        p.location,
+        p.normalAce,
+        p.hardAce
+      );
+    }
+
+    const nextIdx = items.findIndex((x) => !x.defeated);
+    if (nextIdx >= 0) items[nextIdx] = { ...items[nextIdx]!, isNext: true };
+
+    return items;
+  }, [core, difficulty, activeRun.badgesEarned, activeRun.defeatedTrainers]);
+
+  const previewEncounters = useMemo<SpecialEncounter[]>(() => {
+    if (encounterTab === 'featured') {
+      const byId = new Map(SPECIAL_ENCOUNTERS.map((e) => [e.id, e]));
+      return FEATURED_SPECIAL_IDS.map((id) => byId.get(id)).filter(
+        (x): x is SpecialEncounter => Boolean(x)
+      );
+    }
+    if (encounterTab === 'legendary') {
+      return SPECIAL_ENCOUNTERS.filter((e) => e.kind === 'legendary');
+    }
+    if (encounterTab === 'mythical') {
+      return SPECIAL_ENCOUNTERS.filter((e) => e.kind === 'mythical');
+    }
+    return SPECIAL_ENCOUNTERS.filter(
+      (e) => e.kind === 'gift' || e.kind === 'trade' || e.kind === 'special'
+    );
+  }, [encounterTab]);
 
   const isFiltering = Boolean(selectedSpecies || highlightQuery.trim().length >= 2);
   const selectedIsDupe =
@@ -611,7 +773,7 @@ export function RegionMapView({
               {/* Clean invisible hitboxes — zero labels, zero dots, zero idle clutter */}
               {core.mapRegions.regions.map((region) => {
                 const isSelected = selectedRegionId === region.id;
-                const isHovered = hoveredId === region.id;
+                const isHovered = hoveredId === region.id || sidebarHoveredId === region.id;
                 const isMatched = highlightedRegionIds.has(region.id);
                 const isHardHighlight = !isFiltering && difficulty === 'Hard' && hardRegionIds.has(region.id);
                 const stats = regionStats.get(region.id);
@@ -702,7 +864,7 @@ export function RegionMapView({
               const mapping = core.locationMap.regions[area.id];
               const stats = regionStats.get(area.id);
               const isSelected = selectedRegionId === area.id;
-              const isMatched = highlightedRegionIds.has(area.id);
+              const isMatched = highlightedRegionIds.has(area.id) || sidebarHoveredId === area.id;
               const isHardHighlight = !isFiltering && difficulty === 'Hard' && hardRegionIds.has(area.id);
               const nuzStatus = getRegionNuzlockeStatus(mapping?.encounterMaps ?? []);
               return (
@@ -957,40 +1119,233 @@ export function RegionMapView({
             </footer>
           </div>
         ) : (
-          <div className="animate-panel-fade flex flex-col gap-3 p-4 text-xs">
-            <div className="flex items-center gap-2 text-[var(--sg-amber-bright)]">
-              <Compass className="h-4 w-4" />
-              <h2 className="font-pixel text-[11px] uppercase tracking-wider">
-                Area Preview
-              </h2>
-            </div>
-            <p className="text-[var(--sg-muted)]">Select or hover an area.</p>
-
-            {timeVariantRegionIds.length > 0 && (
-              <div className="mt-1 border-t border-[var(--sg-border)] pt-3">
-                <div className="mb-1.5 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[var(--sg-info)]">
-                  <Clock className="h-3 w-3" /> Areas where Day ≠ Night
+          <div className="animate-panel-fade flex h-full flex-col overflow-hidden text-xs">
+            <header className="border-b border-[var(--sg-border)] bg-[var(--sg-surface-elevated)] px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[var(--sg-amber-bright)]">
+                  <Compass className="h-4 w-4" />
+                  <h2 className="font-pixel text-[11px] uppercase tracking-wider">
+                    Area Preview
+                  </h2>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {timeVariantRegionIds.map((rid) => {
-                    const reg = core.regionById.get(rid);
-                    if (!reg) return null;
+                <span className="font-mono-data text-[10px] text-[var(--sg-muted)]">
+                  {difficulty} · {timeOfDay}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                <a
+                  href="#/nuzlocke"
+                  className="inline-flex items-center gap-1 rounded bg-[var(--sg-amber-soft)] px-1.5 py-0.5 font-mono-data text-[var(--sg-amber-bright)] hover:underline"
+                >
+                  <Award className="h-2.5 w-2.5" /> {activeRun.badgesEarned.length}/8 Badges
+                </a>
+                <span className="inline-flex items-center gap-1 rounded bg-[var(--sg-danger-soft)] px-1.5 py-0.5 font-mono-data text-[var(--sg-danger)]">
+                  <Swords className="h-2.5 w-2.5" /> {hardRegionIds.size} Hard
+                </span>
+                <span className="inline-flex items-center gap-1 rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 font-mono-data text-[var(--sg-teal)]">
+                  <Sparkles className="h-2.5 w-2.5" /> {SPECIAL_ENCOUNTERS.length} Special
+                </span>
+              </div>
+            </header>
+
+            <div
+              className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-3.5 py-3"
+              onMouseLeave={() => setSidebarHoveredId(null)}
+            >
+              {/* Notable Battles */}
+              <section>
+                <h3 className="mb-1.5 flex items-center gap-1.5 font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-amber-bright)]">
+                  <Swords className="h-3 w-3" /> Notable Battles
+                </h3>
+                <ul className="flex flex-col gap-1">
+                  {notableBattles.map((boss) => {
+                    const reg = core.regionById.get(boss.regionId);
                     return (
-                      <button
-                        key={rid}
-                        type="button"
-                        onMouseEnter={() => setHoveredId(rid)}
-                        onMouseLeave={() => setHoveredId(null)}
-                        onClick={() => onSelectRegion(rid)}
-                        className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--sg-text-secondary)] hover:border-[var(--sg-amber)] hover:text-[var(--sg-amber-bright)]"
-                      >
-                        {reg.name}
-                      </button>
+                      <li key={boss.id}>
+                        <a
+                          href={mapHref(boss.regionId, null, 'trainers')}
+                          onMouseEnter={() => setSidebarHoveredId(boss.regionId)}
+                          onMouseLeave={() => setSidebarHoveredId(null)}
+                          onClick={() => setSidebarHoveredId(null)}
+                          className={`flex items-center gap-2 rounded-md border px-2 py-1.5 transition-colors ${
+                            boss.isNext
+                              ? 'border-[var(--sg-amber)]/60 bg-[var(--sg-amber-soft)]/50 hover:border-[var(--sg-amber)]'
+                              : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
+                          }`}
+                        >
+                          <PokemonSprite
+                            src={boss.sprite}
+                            alt={boss.label}
+                            size={24}
+                            className="shrink-0 rounded border border-[var(--sg-border)] bg-[var(--sg-surface)]"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`truncate text-[11px] font-semibold ${
+                                  boss.defeated
+                                    ? 'line-through text-[var(--sg-muted)]'
+                                    : 'text-[var(--sg-text)]'
+                                }`}
+                              >
+                                {boss.label}
+                              </span>
+                              {boss.isNext && (
+                                <span className="shrink-0 rounded bg-[var(--sg-amber)] px-1 py-0.5 text-[8px] font-bold uppercase text-[#09161b]">
+                                  Next
+                                </span>
+                              )}
+                            </div>
+                            <div className="truncate text-[10px] text-[var(--sg-muted)]">
+                              {boss.sublabel} · {reg?.name ?? boss.regionId}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-0.5">
+                            <span className="font-mono-data text-[10px] font-bold text-[var(--sg-amber-bright)]">
+                              Lv {boss.aceLevel}
+                            </span>
+                            {difficulty === 'Hard' && boss.hasHardDiff && (
+                              <span className="rounded bg-[var(--sg-danger-soft)] px-1 text-[8px] font-semibold uppercase text-[var(--sg-danger)]">
+                                Hard
+                              </span>
+                            )}
+                          </div>
+                        </a>
+                      </li>
                     );
                   })}
+                </ul>
+              </section>
+
+              {/* Notable Encounters (Legendary / Mythical / Gift / Trade) */}
+              <section className="border-t border-[var(--sg-border)] pt-3">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-1.5 font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-teal)]">
+                    <Sparkles className="h-3 w-3" /> Special Encounters
+                  </h3>
+                  <span className="font-mono-data text-[10px] text-[var(--sg-muted)]">
+                    {previewEncounters.length}
+                  </span>
                 </div>
-              </div>
-            )}
+
+                <div className="mb-2 flex gap-1">
+                  {(
+                    [
+                      { id: 'featured', label: 'Featured' },
+                      { id: 'legendary', label: 'Legend' },
+                      { id: 'mythical', label: 'Mythic' },
+                      { id: 'gift', label: 'Gifts' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setEncounterTab(tab.id)}
+                      className={`flex-1 rounded border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
+                        encounterTab === tab.id
+                          ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
+                          : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <ul className="flex flex-col gap-1">
+                  {previewEncounters.map((se) => {
+                    const sp = resolveSpecies(core, se.speciesConstant);
+                    const reg = core.regionById.get(se.regionId);
+                    const offGrid = offMapIdSet.has(se.regionId);
+                    return (
+                      <li key={se.id}>
+                        <a
+                          href={mapHref(se.regionId, null, 'encounters')}
+                          onMouseEnter={() => setSidebarHoveredId(se.regionId)}
+                          onMouseLeave={() => setSidebarHoveredId(null)}
+                          onClick={() => setSidebarHoveredId(null)}
+                          className="flex items-center gap-2 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1.5 transition-colors hover:border-[var(--sg-amber)] hover:bg-[var(--sg-surface-hover)]"
+                        >
+                          <PokemonSprite src={sp?.sprite} alt={se.label} size={24} />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[11px] font-semibold text-[var(--sg-text)]">
+                              {se.label}
+                            </div>
+                            <div className="truncate text-[10px] text-[var(--sg-muted)]">
+                              {reg?.name ?? se.regionId}
+                              {offGrid && ' · off-grid'}
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded bg-[var(--sg-surface)] px-1.5 py-0.5 text-[8px] font-semibold uppercase text-[var(--sg-amber-bright)]">
+                            {se.kind}
+                          </span>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+
+              {/* Day ≠ Night Areas */}
+              {timeVariantRegionIds.length > 0 && (
+                <section className="border-t border-[var(--sg-border)] pt-3">
+                  <div className="mb-1.5 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[var(--sg-info)]">
+                    <Clock className="h-3 w-3" /> Day ≠ Night Areas
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {timeVariantRegionIds.map((rid) => {
+                      const reg = core.regionById.get(rid);
+                      if (!reg) return null;
+                      return (
+                        <button
+                          key={rid}
+                          type="button"
+                          onMouseEnter={() => setSidebarHoveredId(rid)}
+                          onMouseLeave={() => setSidebarHoveredId(null)}
+                          onClick={() => {
+                            setSidebarHoveredId(null);
+                            onSelectRegion(rid);
+                          }}
+                          className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--sg-text-secondary)] hover:border-[var(--sg-amber)] hover:text-[var(--sg-amber-bright)]"
+                        >
+                          {reg.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Hard-Mode Boss Areas */}
+              {hardRegionIds.size > 0 && (
+                <section className="border-t border-[var(--sg-border)] pt-3">
+                  <div className="mb-1.5 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[var(--sg-danger)]">
+                    <Shield className="h-3 w-3" /> Hard-Mode Boss Areas ({hardRegionIds.size})
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from(hardRegionIds)
+                      .map((rid) => core.regionById.get(rid))
+                      .filter((r): r is NonNullable<typeof r> => Boolean(r))
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((reg) => (
+                        <button
+                          key={reg.id}
+                          type="button"
+                          onMouseEnter={() => setSidebarHoveredId(reg.id)}
+                          onMouseLeave={() => setSidebarHoveredId(null)}
+                          onClick={() => {
+                            setSidebarHoveredId(null);
+                            onSelectRegion(reg.id);
+                          }}
+                          className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--sg-text-secondary)] hover:border-[var(--sg-danger)] hover:text-[var(--sg-danger)]"
+                        >
+                          {reg.name}
+                        </button>
+                      ))}
+                  </div>
+                </section>
+              )}
+            </div>
           </div>
         )}
       </aside>
