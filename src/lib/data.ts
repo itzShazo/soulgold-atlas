@@ -138,6 +138,8 @@ export function loadCoreData(): Promise<AtlasCoreData> {
     const speciesBySlug = new Map<string, SpeciesSummary>();
     const speciesByDex = new Map<number, SpeciesSummary[]>();
     for (const sp of species) {
+      // Upstream stores monotypes as ["TYPE_WATER", "TYPE_WATER"]; deduplicate once here.
+      sp.types = Array.from(new Set(sp.types));
       speciesByConstant.set(sp.constant, sp);
       speciesBySlug.set(sp.slug, sp);
       const list = speciesByDex.get(sp.dex);

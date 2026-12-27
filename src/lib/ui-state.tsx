@@ -86,6 +86,15 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
   }, [prefs]);
 
   useEffect(() => {
+    const onHash = () => {
+      setEntityDrawer(null);
+      setSearchOpen(false);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();

@@ -54,13 +54,66 @@ function getSnappedLabelPos(region: RegionDef): { x: number; y: number } {
   return { x: best.x + 0.5, y: best.y + 0.5 };
 }
 
+const SHORT_LABELS: Record<string, string> = {
+  MAPSEC_SPEAR_PILLAR: 'Spear P.',
+  MAPSEC_SNOWTOP_MOUNTAIN: 'Snowtop',
+  MAPSEC_VAJRA_PYRAMID: 'Pyramid',
+  MAPSEC_VAJRA_DESERT_WEST: 'Vajra W.',
+  MAPSEC_VAJRA_DESERT_EAST: 'Vajra E.',
+  MAPSEC_RINTO_VILLAGE: 'Rinto',
+  MAPSEC_LAKE_OF_RAGE: 'Rage Lake',
+  MAPSEC_MT_MORTAR: 'Mortar',
+  MAPSEC_ICE_PATH: 'Ice Path',
+  MAPSEC_KITAKAMI_MOUNTAIN: 'K. Mtn',
+  MAPSEC_KITAKAMI_BORDER: 'Border',
+  MAPSEC_KITAKAMI_VILLAGE: 'Kitakami',
+  MAPSEC_BATTLE_TOWER: 'B. Tower',
+  MAPSEC_BATTLE_FACTORY: 'Factory',
+  MAPSEC_INDIGO_PLATEAU: 'Indigo',
+  MAPSEC_OLIVINE_LIGHTHOUSE: 'L.House',
+  MAPSEC_NATIONAL_PARK: 'Nat. Park',
+  MAPSEC_DARK_CAVE: 'Dark C.',
+  MAPSEC_GOLDENROD_SHORE: 'G. Shore',
+  MAPSEC_RUINS_OF_ALPH: 'Alph',
+  MAPSEC_MT_SILVER: 'Mt. Silver',
+  MAPSEC_VICTORY_ROAD: 'V. Road',
+  MAPSEC_SAFARI_ZONE: 'Safari',
+  MAPSEC_SAFARI_ZONE_GATE: 'Gate',
+  MAPSEC_RAILWAY_CAVE: 'Railway',
+  MAPSEC_DREAM_GARDEN: 'Dream G.',
+  MAPSEC_TOHJO_PASS: 'Tohjo P.',
+  MAPSEC_TOHJO_FALLS: 'Tohjo F.',
+  MAPSEC_WHIRL_ISLANDS: 'Whirl',
+  MAPSEC_EMBEDDED_TOWER: 'Embed T.',
+  MAPSEC_SLOWPOKE_WELL: 'Well',
+  MAPSEC_UNION_CAVE: 'Union',
+  MAPSEC_ILEX_FOREST: 'Ilex',
+  MAPSEC_SOUTH_SEA: 'S. Sea',
+  MAPSEC_NEW_BARK_TOWN: 'New Bark',
+  MAPSEC_CHERRYGROVE_CITY: 'Cherryg.',
+};
+
 function shortMapLabel(region: RegionDef): string {
-  const m = region.name.match(/^Route\s+(\d+)$/i);
+  const custom = SHORT_LABELS[region.id];
+  if (custom) return custom;
+  const m = region.name.match(/^Route\s*(\d+)$/i);
   if (m) return m[1]!;
   if (region.name.endsWith(' City')) return region.name.replace(' City', '');
   if (region.name.endsWith(' Town')) return region.name.replace(' Town', '');
-  if (region.name.length > 12) return region.name.slice(0, 10) + '…';
+  if (region.name.length > 9) return region.name.slice(0, 8) + '…';
   return region.name;
+}
+
+function getLabelAnchor(x: number, width: number): 'start' | 'middle' | 'end' {
+  if (x <= 1.2) return 'start';
+  if (x >= width - 1.2) return 'end';
+  return 'middle';
+}
+
+function getLabelX(x: number, tileSize: number, width: number): number {
+  if (x <= 1.2) return Math.max(0.8, (x - 0.35) * tileSize);
+  if (x >= width - 1.2) return Math.min(width * tileSize - 0.8, (x + 0.35) * tileSize);
+  return x * tileSize;
 }
 
 function statusStrokeColor(status: 'pending' | 'caught' | 'missed' | 'skipped' | 'mixed' | 'empty'): string {
@@ -656,14 +709,14 @@ export function RegionMapView({
                   {/* Subtle route/town label */}
                   {showLabels && (
                     <text
-                      x={labelPt.x * tileSize}
-                      y={labelPt.y * tileSize + (showSprites ? 4.2 : 1.1)}
-                      textAnchor="middle"
-                      fontSize={/^Route\s+\d+$/i.test(region.name) ? 3.1 : 2.3}
+                      x={getLabelX(labelPt.x, tileSize, width)}
+                      y={labelPt.y * tileSize + (showSprites ? 4.2 : 0.9)}
+                      textAnchor={getLabelAnchor(labelPt.x, width)}
+                      fontSize={/^Route\s*\d+$/i.test(region.name) ? 3.0 : 1.75}
                       fontWeight={700}
                       fill={isMatched || isSelected ? '#fff2c2' : '#f4faf8'}
                       stroke="#061217"
-                      strokeWidth={0.85}
+                      strokeWidth={0.7}
                       paintOrder="stroke"
                       pointerEvents="none"
                       style={{ fontFamily: '"IBM Plex Sans", sans-serif' }}
