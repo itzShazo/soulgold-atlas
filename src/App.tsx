@@ -1,355 +1,233 @@
-import { useEffect, useState } from 'react';
-import { baseUrl, dataUrl, mapUrl } from './lib/assets.ts';
-import type {
-  GymCapsData,
-  LocationMapData,
-  MapRegionsData,
-  ReverseSpeciesIndexData,
-  VersionInfo,
-} from './lib/types.ts';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Backpack,
+  BookOpen,
+  Compass,
+  Disc3,
+  Heart,
+  Moon,
+  Search,
+  Shield,
+  Sparkles,
+  Sun,
+  Swords,
+  Trophy,
+} from 'lucide-react';
+import { type AtlasCoreData, loadCoreData } from './lib/data';
+import { computeActiveLevelCap, useNuzlocke } from './lib/nuzlocke';
+import { type PageName, buildHref, navigate, useRoute } from './lib/router';
+import { useUi } from './lib/ui-state';
+import { CommandPalette } from './components/CommandPalette';
+import { EntityDetailDrawer } from './components/EntityDetailDrawer';
+import { NuzlockeManagerView } from './components/NuzlockeManagerView';
+import { RegionMapView } from './components/RegionMapView';
+import { RouteDrawer } from './components/RouteDrawer';
+import { SpeciesDetailView } from './components/SpeciesDetailView';
+import { VersionBadge } from './components/VersionBadge';
+import {
+  AbilitiesView,
+  FrontierView,
+  GuidesView,
+  ItemsView,
+  MachinesView,
+  MovesView,
+  PokedexView,
+  TrainersView,
+} from './components/ReferenceViews';
 
-interface PhaseZeroSnapshot {
-  version: VersionInfo;
-  mapRegions: MapRegionsData;
-  locationMap: LocationMapData;
-  gymCaps: GymCapsData;
-  reverseIndex: ReverseSpeciesIndexData;
-}
-
-async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to load ${url} (${response.status})`);
-  }
-  return (await response.json()) as T;
-}
+const NAV_ITEMS: ReadonlyArray<{ id: PageName; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'map', label: 'Map', icon: Compass },
+  { id: 'pokedex', label: 'Pokédex', icon: BookOpen },
+  { id: 'moves', label: 'Moves', icon: Swords },
+  { id: 'abilities', label: 'Abilities', icon: Sparkles },
+  { id: 'items', label: 'Items', icon: Backpack },
+  { id: 'machines', label: 'TMs', icon: Disc3 },
+  { id: 'trainers', label: 'Trainers', icon: Swords },
+  { id: 'frontier', label: 'Frontier', icon: Trophy },
+  { id: 'guides', label: 'Guides', icon: BookOpen },
+  { id: 'nuzlocke', label: 'Nuzlocke', icon: Heart },
+];
 
 export default function App() {
-  const [snapshot, setSnapshot] = useState<PhaseZeroSnapshot | null>(null);
+  const route = useRoute();
+  const { theme, toggleTheme, difficulty, setSearchOpen } = useUi();
+  const { activeRun } = useNuzlocke();
+
+  const [core, setCore] = useState<AtlasCoreData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      fetchJson<VersionInfo>(`${baseUrl()}version.json`),
-      fetchJson<MapRegionsData>(dataUrl('map-regions.json')),
-      fetchJson<LocationMapData>(dataUrl('location-map.json')),
-      fetchJson<GymCapsData>(dataUrl('gym-caps.json')),
-      fetchJson<ReverseSpeciesIndexData>(dataUrl('reverse-species-index.json')),
-    ])
-      .then(([version, mapRegions, locationMap, gymCaps, reverseIndex]) => {
-        if (!cancelled) {
-          setSnapshot({ version, mapRegions, locationMap, gymCaps, reverseIndex });
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    loadCoreData()
+      .then(setCore)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load atlas data.'));
   }, []);
 
-  const totalCells = snapshot
-    ? snapshot.mapRegions.regions.reduce((sum, r) => sum + r.cells.length, 0)
-    : 0;
-  const totalTrainers = snapshot
-    ? Object.values(snapshot.locationMap.trainers).reduce(
-        (sum, entry) => sum + entry.trainerCount,
-        0,
-      )
-    : 0;
-  const totalEncounterLinks = snapshot
-    ? Object.values(snapshot.reverseIndex.species).reduce(
-        (sum, entry) => sum + entry.encounters.length,
-        0,
-      )
-    : 0;
-  const totalTrainerLinks = snapshot
-    ? Object.values(snapshot.reverseIndex.species).reduce(
-        (sum, entry) => sum + entry.trainers.length,
-        0,
-      )
-    : 0;
+  const selectedRegionId = route.page === 'map' ? route.query.get('region') : null;
+  const selectedSubMap = route.page === 'map' ? route.query.get('sub') : null;
+  const selectedTab = route.page === 'map' ? (route.query.get('tab') as 'encounters' | 'trainers' | 'items' | null) : null;
+
+  const levelCap = useMemo(() => {
+    if (!core) return null;
+    return computeActiveLevelCap(core.gymCaps, activeRun, difficulty);
+  }, [core, activeRun, difficulty]);
 
   return (
-    <div className="min-h-screen bg-[var(--sg-bg)] text-[var(--sg-text)]">
-      <header className="border-b border-[var(--sg-border)] bg-[var(--sg-surface)]">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--sg-border-strong)] bg-[var(--sg-bg)] text-sm font-bold text-[var(--sg-amber)]"
-              aria-hidden="true"
-            >
-              SG
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight text-[var(--sg-text)]">
+    <div className="flex min-h-screen flex-col bg-[var(--sg-bg)] text-[var(--sg-text)]">
+      {/* Sticky PokéNav Header */}
+      <header className="sticky top-0 z-30 border-b-2 border-[var(--sg-border-strong)] bg-[var(--sg-surface)]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
+          {/* Brand + Version */}
+          <div className="flex items-center gap-2.5">
+            <a href="#/map" className="flex items-center gap-2 group">
+              <span className="flex h-7 w-7 items-center justify-center rounded border border-[var(--sg-amber)] bg-[var(--sg-bg)] shadow-inner">
+                <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="#e7b14a" strokeWidth="2.2" />
+                  <path d="M3 12h18" stroke="#e7b14a" strokeWidth="2" />
+                  <circle cx="12" cy="12" r="3" fill="#0d1e24" stroke="#f6d586" strokeWidth="2" />
+                </svg>
+              </span>
+              <span className="font-pixel text-xs font-bold uppercase tracking-wider text-[var(--sg-amber-bright)] group-hover:text-[var(--sg-amber)] sm:text-sm">
                 Soulgold Atlas
-              </h1>
-              <p className="text-xs text-[var(--sg-muted)]">
-                Phase 0 &mdash; Data Pipeline &amp; Asset Verification Shell
-              </p>
-            </div>
+              </span>
+            </a>
+            {core && <VersionBadge localVersion={core.version.latestVersion} />}
           </div>
 
-          <div className="flex items-center gap-2 text-xs tabular-nums">
-            <span className="rounded border border-[var(--sg-border-strong)] bg-[var(--sg-bg)] px-2.5 py-1 text-[var(--sg-muted)]">
-              Upstream{' '}
-              <strong className="font-semibold text-[var(--sg-amber)]">
-                {snapshot ? snapshot.version.latestVersion : 'loading…'}
-              </strong>
-            </span>
-            <span
-              className={
-                error
-                  ? 'rounded border border-[var(--sg-danger)]/50 bg-[var(--sg-danger)]/10 px-2.5 py-1 font-medium text-[var(--sg-danger)]'
-                  : snapshot
-                    ? 'rounded border border-[var(--sg-border)] bg-[var(--sg-teal-soft)] px-2.5 py-1 font-medium text-[var(--sg-teal)]'
-                    : 'rounded border border-[var(--sg-border)] bg-[var(--sg-bg)] px-2.5 py-1 font-medium text-[var(--sg-muted)]'
-              }
+          {/* Utility Cluster */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="pokenav-btn inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs text-[var(--sg-muted)] hover:text-[var(--sg-text)]"
+              title="Global Search (Cmd/Ctrl + K)"
             >
-              {error ? 'Load Error' : snapshot ? 'Phase 0 Ready' : 'Loading...'}
-            </span>
+              <Search className="h-3.5 w-3.5 text-[var(--sg-amber)]" />
+              <span className="hidden sm:inline">Search</span>
+              <kbd className="hidden rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-1 font-mono-data text-[9px] md:inline">
+                ⌘K
+              </kbd>
+            </button>
+
+            {levelCap && (
+              <a
+                href="#/nuzlocke"
+                className="hidden items-center gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[11px] text-[var(--sg-text-secondary)] hover:border-[var(--sg-amber)] lg:inline-flex"
+                title={`Active run: ${activeRun.name}`}
+              >
+                <Shield className="h-3 w-3 text-[var(--sg-amber)]" />
+                <span className="max-w-[90px] truncate font-medium">{activeRun.name}</span>
+                <span className="font-mono-data font-bold text-[var(--sg-amber-bright)]">
+                  Lv {levelCap.level}
+                </span>
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="pokenav-btn rounded p-1.5 text-[var(--sg-amber-bright)]"
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              title={`Switch to ${theme === 'dark' ? 'warm retro light' : 'dark PokéNav'} theme`}
+            >
+              {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
           </div>
         </div>
+
+        {/* Navigation Strip */}
+        <nav
+          className="mx-auto flex max-w-[1440px] items-center gap-1 overflow-x-auto border-t border-[var(--sg-border)]/70 px-3 py-1 sm:px-5"
+          aria-label="Primary navigation"
+        >
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active =
+              route.page === item.id || (item.id === 'pokedex' && route.page === 'pokemon');
+            return (
+              <a
+                key={item.id}
+                href={buildHref(item.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  active
+                    ? 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)] ring-1 ring-inset ring-[var(--sg-amber)]/50'
+                    : 'text-[var(--sg-muted)] hover:bg-[var(--sg-surface-hover)] hover:text-[var(--sg-text)]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {item.label}
+              </a>
+            );
+          })}
+        </nav>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-5 py-6">
-        {error && (
-          <div
-            role="alert"
-            className="rounded-md border border-[var(--sg-danger)]/50 bg-[var(--sg-danger)]/10 px-4 py-3 text-sm text-[var(--sg-text)]"
-          >
-            <strong className="font-semibold text-[var(--sg-danger)]">
-              Data load error:
-            </strong>{' '}
-            {error}
+      {/* Main Content */}
+      <main className="flex-1">
+        {error ? (
+          <div className="mx-auto my-12 max-w-lg rounded-lg border border-[var(--sg-danger)]/50 bg-[var(--sg-danger-soft)] p-6 text-center">
+            <h1 className="font-pixel text-sm uppercase text-[var(--sg-danger)]">
+              Failed to load Atlas data
+            </h1>
+            <p className="mt-2 text-xs text-[var(--sg-text-secondary)]">{error}</p>
           </div>
-        )}
-
-        {!snapshot && !error && (
-          <p className="text-sm text-[var(--sg-muted)]">
-            Loading synced upstream indexes from{' '}
-            <code className="text-[var(--sg-amber-bright)]">{dataUrl('')}</code>…
-          </p>
-        )}
-
-        {snapshot && (
+        ) : !core ? (
+          <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--sg-border)] border-t-[var(--sg-amber)]" />
+            <p className="font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
+              Booting PokéNav Atlas…
+            </p>
+          </div>
+        ) : (
           <>
-            <section
-              aria-labelledby="map-preview-heading"
-              className="overflow-hidden rounded-lg border border-[var(--sg-border)] bg-[var(--sg-surface)]"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--sg-border)] px-4 py-2.5">
-                <h2
-                  id="map-preview-heading"
-                  className="text-sm font-semibold tracking-wide text-[var(--sg-text)]"
-                >
-                  Johto Region Map Asset Preview
-                </h2>
-                <span className="text-xs text-[var(--sg-muted)] tabular-nums">
-                  {snapshot.mapRegions.width}&times;{snapshot.mapRegions.height} tiles &middot;{' '}
-                  {totalCells} active cells &middot; {snapshot.mapRegions.regions.length} grid
-                  sections + {snapshot.mapRegions.offMap.length} off-map
-                </span>
-              </div>
-
-              <div className="bg-[var(--sg-bg)] p-4">
-                <div
-                  className="relative mx-auto w-full max-w-3xl overflow-hidden rounded border border-[var(--sg-border-strong)] bg-[#31c6d6]"
-                  style={{
-                    aspectRatio: `${snapshot.mapRegions.image.crop.w} / ${snapshot.mapRegions.image.crop.h}`,
-                  }}
-                >
-                  <img
-                    src={mapUrl(snapshot.mapRegions.image.src)}
-                    alt="Soul Gold revealed Johto region map pixel art preview"
-                    className="pixelated absolute max-w-none select-none"
-                    style={{
-                      width: `${(snapshot.mapRegions.image.width / snapshot.mapRegions.image.crop.w) * 100}%`,
-                      height: `${(snapshot.mapRegions.image.height / snapshot.mapRegions.image.crop.h) * 100}%`,
-                      left: `${(-snapshot.mapRegions.image.crop.x / snapshot.mapRegions.image.crop.w) * 100}%`,
-                      top: `${(-snapshot.mapRegions.image.crop.y / snapshot.mapRegions.image.crop.h) * 100}%`,
-                    }}
-                  />
-                </div>
-                <p className="mt-2.5 text-center text-xs text-[var(--sg-muted)]">
-                  Source: <code className="text-[var(--sg-text)]">{snapshot.mapRegions.image.src}</code>{' '}
-                  cropped to ({snapshot.mapRegions.image.crop.x},{' '}
-                  {snapshot.mapRegions.image.crop.y}, {snapshot.mapRegions.image.crop.w}&times;
-                  {snapshot.mapRegions.image.crop.h}) px with{' '}
-                  <code className="text-[var(--sg-text)]">image-rendering: pixelated</code>.
-                  Interactive tile overlays and route drawers arrive in Phase 1.
-                </p>
-              </div>
-            </section>
-
-            <section
-              aria-labelledby="index-summary-heading"
-              className="rounded-lg border border-[var(--sg-border)] bg-[var(--sg-surface)]"
-            >
-              <div className="border-b border-[var(--sg-border)] px-4 py-2.5">
-                <h2
-                  id="index-summary-heading"
-                  className="text-sm font-semibold tracking-wide text-[var(--sg-text)]"
-                >
-                  Verified Synced Indexes
-                </h2>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-[var(--sg-border)] text-xs uppercase tracking-wider text-[var(--sg-muted)]">
-                      <th className="px-4 py-2.5 font-medium">Index File</th>
-                      <th className="px-4 py-2.5 font-medium">Live Summary</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Count</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--sg-border)]/70 tabular-nums">
-                    <tr>
-                      <td className="px-4 py-2.5 font-mono text-xs text-[var(--sg-amber-bright)]">
-                        map-regions.json
-                      </td>
-                      <td className="px-4 py-2.5 text-[var(--sg-muted)]">
-                        {snapshot.mapRegions.regions.length} grid MAPSEC +{' '}
-                        {snapshot.mapRegions.offMap.length} off-map regions ({totalCells} cells)
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold">
-                        {snapshot.mapRegions.regions.length + snapshot.mapRegions.offMap.length}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2.5 font-mono text-xs text-[var(--sg-amber-bright)]">
-                        location-map.json
-                      </td>
-                      <td className="px-4 py-2.5 text-[var(--sg-muted)]">
-                        Encounter maps &middot; {Object.keys(snapshot.locationMap.trainers).length}{' '}
-                        trainer locations ({totalTrainers} entries) &middot;{' '}
-                        {snapshot.locationMap.duplicates.length} duplicate display names
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold">
-                        {Object.keys(snapshot.locationMap.encounters).length}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2.5 font-mono text-xs text-[var(--sg-amber-bright)]">
-                        location-map.json (items)
-                      </td>
-                      <td className="px-4 py-2.5 text-[var(--sg-muted)]">
-                        Mapped display names ({snapshot.locationMap.items.excludedWildHeldCount} wild
-                        held rows excluded, {snapshot.locationMap.items.unmappedGlobal.length}{' '}
-                        global/unmapped)
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold">
-                        {Object.keys(snapshot.locationMap.items.mapped).length}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2.5 font-mono text-xs text-[var(--sg-amber-bright)]">
-                        reverse-species-index.json
-                      </td>
-                      <td className="px-4 py-2.5 text-[var(--sg-muted)]">
-                        {totalEncounterLinks} encounter links &middot; {totalTrainerLinks} trainer
-                        party links &middot;{' '}
-                        {Object.keys(snapshot.reverseIndex.dupesGroups.evoGroups).length} evo /{' '}
-                        {Object.keys(snapshot.reverseIndex.dupesGroups.dexGroups).length} dex dupes
-                        groups
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold">
-                        {Object.keys(snapshot.reverseIndex.species).length}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2.5 font-mono text-xs text-[var(--sg-amber-bright)]">
-                        gym-caps.json
-                      </td>
-                      <td className="px-4 py-2.5 text-[var(--sg-muted)]">
-                        {snapshot.gymCaps.badges.length} badge slots &middot;{' '}
-                        {snapshot.gymCaps.postBadge.length} post-badge/league/final steps &middot;{' '}
-                        FAQ soft caps: {snapshot.gymCaps.softCapsFromFaq.join(', ')}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold">
-                        {snapshot.gymCaps.badges.length + snapshot.gymCaps.postBadge.length}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section
-              aria-labelledby="caps-heading"
-              className="rounded-lg border border-[var(--sg-border)] bg-[var(--sg-surface)]"
-            >
-              <div className="border-b border-[var(--sg-border)] px-4 py-2.5">
-                <h2
-                  id="caps-heading"
-                  className="text-sm font-semibold tracking-wide text-[var(--sg-text)]"
-                >
-                  Derived Progression Caps (v{snapshot.gymCaps.sourceVersion.replace(/^v/, '')})
-                </h2>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-[var(--sg-border)] text-xs uppercase tracking-wider text-[var(--sg-muted)]">
-                      <th className="px-4 py-2 font-medium">Badge</th>
-                      <th className="px-4 py-2 font-medium">Leader / Tier</th>
-                      <th className="px-4 py-2 text-right font-medium">Normal Ace</th>
-                      <th className="px-4 py-2 text-right font-medium">Hard Ace</th>
-                      <th className="px-4 py-2 text-right font-medium">FAQ Cap</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--sg-border)]/70 tabular-nums">
-                    {snapshot.gymCaps.badges.map((badge) => (
-                      <tr key={badge.slot}>
-                        <td className="px-4 py-2 text-[var(--sg-muted)]">#{badge.slot}</td>
-                        <td className="px-4 py-2 font-medium text-[var(--sg-text)]">
-                          {badge.label}
-                          {badge.kind === 'scaled' && (
-                            <span className="ml-2 text-xs font-normal text-[var(--sg-muted)]">
-                              (open order)
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-2 text-right text-[var(--sg-teal)]">
-                          Lv {badge.normalAce}
-                        </td>
-                        <td className="px-4 py-2 text-right text-[var(--sg-amber)]">
-                          Lv {badge.hardAce}
-                        </td>
-                        <td className="px-4 py-2 text-right text-[var(--sg-muted)]">
-                          {badge.faqSoftCap != null ? `Lv ${badge.faqSoftCap}` : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            {route.page === 'map' && (
+              <RegionMapView
+                core={core}
+                selectedRegionId={selectedRegionId}
+                onSelectRegion={(regionId) => navigate('map', null, { region: regionId })}
+              />
+            )}
+            {route.page === 'pokemon' && (
+              <SpeciesDetailView core={core} slug={route.param ?? 'bulbasaur'} />
+            )}
+            {route.page === 'pokedex' && <PokedexView core={core} />}
+            {route.page === 'moves' && <MovesView core={core} />}
+            {route.page === 'abilities' && <AbilitiesView core={core} />}
+            {route.page === 'items' && <ItemsView core={core} />}
+            {route.page === 'machines' && <MachinesView core={core} />}
+            {route.page === 'trainers' && <TrainersView core={core} />}
+            {route.page === 'frontier' && <FrontierView core={core} />}
+            {route.page === 'guides' && <GuidesView />}
+            {route.page === 'nuzlocke' && <NuzlockeManagerView core={core} />}
           </>
         )}
       </main>
 
-      <footer className="mx-auto max-w-5xl border-t border-[var(--sg-border)] px-5 py-4 text-xs text-[var(--sg-muted)]">
-        Data, sprites, and region map art sourced from{' '}
+      {/* Footer */}
+      <footer className="mt-6 border-t border-[var(--sg-border)] bg-[var(--sg-surface)]/60 px-4 py-3 text-center text-[11px] text-[var(--sg-muted)]">
+        Data &amp; sprites synced from{' '}
         <a
           href="https://github.com/Eemeliri/soulgold"
-          className="text-[var(--sg-amber-bright)] underline decoration-[var(--sg-border-strong)] underline-offset-2 hover:text-[var(--sg-amber)]"
           target="_blank"
           rel="noreferrer"
+          className="font-semibold text-[var(--sg-teal)] hover:underline"
         >
-          Eemeliri/soulgold
-        </a>
-        . Interactive map drawer, Nuzlocke tracker, species wiki, and reference indexes are
-        planned for Phases 1&ndash;3.
+          eemeliri/soulgold
+        </a>{' '}
+        ({core?.version.latestVersion ?? 'v1.2.1'}) · Local Nuzlocke saves stored in your browser
       </footer>
+
+      {/* Overlays */}
+      {core && selectedRegionId && (
+        <RouteDrawer
+          core={core}
+          regionId={selectedRegionId}
+          initialSubMap={selectedSubMap}
+          initialTab={selectedTab}
+          onClose={() => navigate('map', null, undefined, true)}
+        />
+      )}
+      {core && <EntityDetailDrawer core={core} />}
+      {core && <CommandPalette core={core} />}
     </div>
   );
 }
