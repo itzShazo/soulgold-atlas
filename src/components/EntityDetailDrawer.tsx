@@ -178,16 +178,17 @@ export function EntityDetailDrawer({ core }: { core: AtlasCoreData }) {
               {effectiveMove.abilityBoosts && effectiveMove.abilityBoosts.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] uppercase text-[var(--sg-muted)]">Boosted by:</span>
-                  {effectiveMove.abilityBoosts.map((abConst) => {
-                    const ab = core.abilityByConstant.get(abConst);
+                  {effectiveMove.abilityBoosts.map((boost) => {
+                    const ab = core.abilityByConstant.get(boost.ability);
                     return (
                       <button
-                        key={abConst}
+                        key={boost.ability}
                         type="button"
-                        onClick={() => openEntity({ kind: 'ability', key: abConst })}
+                        onClick={() => openEntity({ kind: 'ability', key: boost.ability })}
                         className="rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--sg-teal)] hover:underline"
                       >
-                        {ab?.name ?? abConst}
+                        {ab?.name ?? boost.ability.replace(/^ABILITY_/, '').replace(/_/g, ' ')}
+                        {boost.percent ? ` (+${boost.percent}%)` : ''}
                       </button>
                     );
                   })}

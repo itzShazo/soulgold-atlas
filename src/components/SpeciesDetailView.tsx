@@ -11,6 +11,7 @@ import { spriteUrl } from '../lib/assets';
 import {
   type AtlasCoreData,
   loadGuidesData,
+  loadPreEvolutions,
   loadSpeciesDetail,
   resolveAbility,
   resolveItem,
@@ -34,7 +35,7 @@ import { useNuzlocke } from '../lib/nuzlocke';
 import { buildHref, mapHref, pokemonHref } from '../lib/router';
 import { SPECIAL_ENCOUNTERS_BY_SPECIES } from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
-import { type SpeciesDetail, type SpeciesHeldItem } from '../lib/types';
+import { type PreEvolutionEntry, type SpeciesDetail, type SpeciesHeldItem } from '../lib/types';
 import { CategoryBadge, DupesBadge, ItemIcon, PanelEmpty, PokemonSprite, TypeBadge } from './Badges';
 
 type LearnsetTab = 'levelUp' | 'tmhm' | 'eggMoves' | 'tutors';
@@ -52,6 +53,7 @@ export function SpeciesDetailView({
   const species = core.speciesBySlug.get(slug) ?? null;
   const [detail, setDetail] = useState<SpeciesDetail | null>(null);
   const [megaForms, setMegaForms] = useState<Map<string, FormObtainInfo> | null>(null);
+  const [preEvoMap, setPreEvoMap] = useState<Record<string, PreEvolutionEntry[]> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [shiny, setShiny] = useState(false);
@@ -69,6 +71,13 @@ export function SpeciesDetailView({
       })
       .catch(() => {
         // Non-fatal; static FORM_OBTAIN_INFO entries still display
+      });
+    loadPreEvolutions()
+      .then((data) => {
+        if (active) setPreEvoMap(data);
+      })
+      .catch(() => {
+        // Non-fatal
       });
     return () => {
       active = false;
@@ -105,6 +114,15 @@ export function SpeciesDetailView({
     if (!species) return null;
     return FORM_OBTAIN_INFO[species.slug] ?? megaForms?.get(species.slug) ?? null;
   }, [species, megaForms]);
+
+  const preEvos = useMemo<PreEvolutionEntry[]>(() => {
+    if (!species || !preEvoMap) return [];
+    return preEvoMap[species.slug] ?? [];
+  }, [species, preEvoMap]);
+
+  const specialPreEvos = useMemo<PreEvolutionEntry[]>(() => {
+    return preEvos.filter((e) => e.isSpecial);
+  }, [preEvos]);
 
   const forms = useMemo(() => {
     if (!species) return [];
@@ -519,6 +537,175 @@ export function SpeciesDetailView({
             );
           })()}
 
+          {/* How to Obtain via Special Evolution (directly on the evolved Pokémon's page!) */}
+          {!formInfo && specialPreEvos.length > 0 && (
+            <section className="pokenav-panel rounded-lg border border-[var(--sg-amber)]/50 p-4">
+              <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                <h2 className="inline-flex items-center gap-1.5 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
+                  <Sparkles className="h-3.5 w-3.5" /> How to Obtain
+                </h2>
+                <span className="rounded border border-[var(--sg-amber)]/45 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-amber-bright)]">
+                  Special Evolution
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2.5">
+                {specialPreEvos.map((evo, idx) => {
+                  const fromSp =
+                    core.speciesBySlug.get(evo.fromSlug) ??
+                    (evo.fromConstant ? resolveSpecies(core, evo.fromConstant) : null);
+
+                  // Resolve item from itemName OR "Holding <Item>" inside conditions
+                  const conds = evo.conditions ?? [];
+                  const holdingMatch = conds
+                    .map((c) => c.match(/^Holding\s+(.+)$/i)?.[1]?.trim())
+                    .find(Boolean);
+                  const reqItemName = evo.itemName || holdingMatch || '';
+                  const reqItem = reqItemName ? resolveItem(core, reqItemName) : null;
+
+                  // Resolve move from "Knows <Move>" or "Use <Move> N Times"
+                  const moveNameMatch = conds
+                    .map(
+                      (c) =>
+                        c.match(/^Knows\s+(.+)$/i)?.[1]?.trim() ??
+                        c.match(/^Use\s+(.+?)\s+\d+\s+Times?$/i)?.[1]?.trim()
+                    )
+                    .find((m) => m && !/type\s+move/i.test(m));
+                  const reqMove = moveNameMatch ? resolveMove(core, moveNameMatch) : null;
+
+                  // Resolve location from "In <Area>"
+                  const locNameMatch = conds
+                    .map((c) => c.match(/^In\s+(.+)$/i)?.[1]?.trim())
+                    .find(Boolean);
+                  const mappedRegion = locNameMatch
+                    ? (() => {
+                        const lower = locNameMatch.toLowerCase();
+                        return (
+                          [...core.mapRegions.regions, ...core.mapRegions.offMap].find(
+                            (r) =>
+                              lower.includes(r.name.toLowerCase()) ||
+                              r.name.toLowerCase().includes(lower)
+                          ) ?? null
+                        );
+                      })()
+                    : null;
+
+                  return (
+                    <div
+                      key={`${evo.fromSlug}-${idx}`}
+                      className="flex flex-col gap-2 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[10px] font-semibold uppercase text-[var(--sg-muted)]">
+                            Evolves from
+                          </span>
+                          {fromSp ? (
+                            <a
+                              href={pokemonHref(fromSp.slug)}
+                              className="inline-flex items-center gap-1.5 rounded border border-[var(--sg-border)] bg-[var(--sg-surface)] px-2 py-0.5 text-[11px] font-bold text-[var(--sg-text)] hover:border-[var(--sg-amber)] hover:text-[var(--sg-amber-bright)]"
+                            >
+                              <PokemonSprite src={fromSp.sprite} alt={fromSp.name} size={20} />
+                              <span>{fromSp.name}</span>
+                            </a>
+                          ) : (
+                            <span className="font-semibold text-[var(--sg-text)]">
+                              {evo.fromName}
+                            </span>
+                          )}
+                        </div>
+                        <span className="rounded bg-[var(--sg-surface)] px-2 py-0.5 font-mono-data text-[10px] text-[var(--sg-amber-bright)]">
+                          {evo.label || prettifyConstant(evo.method, 'EVO_')}
+                        </span>
+                      </div>
+
+                      {(reqItem || reqMove || mappedRegion) && (
+                        <div className="flex flex-col gap-1.5 border-t border-[var(--sg-border)]/70 pt-2">
+                          {reqItem && (
+                            <div className="flex flex-col gap-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openEntity({ kind: 'item', key: reqItem.constant })}
+                                  className="inline-flex items-center gap-1.5 font-bold text-[var(--sg-amber-bright)] hover:underline"
+                                >
+                                  <ItemIcon src={reqItem.itemIcon} alt={reqItem.name} size={20} />
+                                  <span>{reqItem.name}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEntity({ kind: 'item', key: reqItem.constant })}
+                                  className="text-[10px] font-semibold text-[var(--sg-teal)] hover:underline"
+                                >
+                                  Item details →
+                                </button>
+                              </div>
+                              {reqItem.locations.length > 0 && (
+                                <ul className="flex flex-col gap-0.5 pl-1">
+                                  {reqItem.locations.slice(0, 5).map((loc, li) => {
+                                    const mapped = core.locationMap.items.mapped[loc.map];
+                                    return (
+                                      <li
+                                        key={`${loc.map}-${li}`}
+                                        className="flex flex-wrap items-center justify-between gap-2 text-[10px]"
+                                      >
+                                        {mapped ? (
+                                          <a
+                                            href={mapHref(mapped.regionId, null, 'items')}
+                                            className="inline-flex items-center gap-1 font-medium text-[var(--sg-teal)] hover:underline"
+                                          >
+                                            <MapPin className="h-2.5 w-2.5 shrink-0" />
+                                            <span>{loc.map}</span>
+                                          </a>
+                                        ) : (
+                                          <span className="text-[var(--sg-text-secondary)]">{loc.map}</span>
+                                        )}
+                                        {loc.source && (
+                                          <span className="text-[var(--sg-muted)]">{loc.source}</span>
+                                        )}
+                                      </li>
+                                    );
+                                  })}
+                                  {reqItem.locations.length > 5 && (
+                                    <li className="text-[10px] text-[var(--sg-muted)]">
+                                      +{reqItem.locations.length - 5} more (see Item details)
+                                    </li>
+                                  )}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+
+                          {(reqMove || mappedRegion) && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {reqMove && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEntity({ kind: 'move', key: reqMove.constant })}
+                                  className="inline-flex items-center gap-1 rounded border border-[var(--sg-teal)]/50 bg-[var(--sg-teal-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--sg-teal)] hover:border-[var(--sg-teal)]"
+                                >
+                                  Move: {reqMove.name}
+                                </button>
+                              )}
+                              {mappedRegion && (
+                                <a
+                                  href={mapHref(mappedRegion.id, null, 'encounters')}
+                                  className="inline-flex items-center gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--sg-teal)] hover:border-[var(--sg-amber)]"
+                                >
+                                  <MapPin className="h-3 w-3" /> {locNameMatch}
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Base Stats */}
           <section className="pokenav-panel rounded-lg p-4">
             <div className="mb-3 flex items-center justify-between">
@@ -554,35 +741,59 @@ export function SpeciesDetailView({
             </div>
           </section>
 
-          {/* Evolutions */}
-          {detail && detail.evolutions.length > 0 && (
+          {/* Evolutions (includes backward Evolves From links!) */}
+          {(preEvos.length > 0 || (detail && detail.evolutions.length > 0)) && (
             <section className="pokenav-panel rounded-lg p-4">
               <h2 className="mb-3 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
                 Evolutions
               </h2>
               <div className="flex flex-wrap gap-2">
-                {detail.evolutions.map((evo, i) => {
-                  const target = resolveSpecies(core, evo.target);
+                {preEvos.map((evo, i) => {
+                  const fromSp =
+                    core.speciesBySlug.get(evo.fromSlug) ??
+                    (evo.fromConstant ? resolveSpecies(core, evo.fromConstant) : null);
                   return (
                     <a
-                      key={`${evo.target}-${i}`}
-                      href={target ? pokemonHref(target.slug) : undefined}
+                      key={`pre-${evo.fromSlug}-${i}`}
+                      href={fromSp ? pokemonHref(fromSp.slug) : undefined}
                       className="flex items-center gap-2.5 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2 hover:border-[var(--sg-amber)] hover:bg-[var(--sg-surface-hover)]"
                     >
-                      <ArrowRight className="h-3.5 w-3.5 text-[var(--sg-amber)]" />
-                      <PokemonSprite src={target?.sprite} alt={target?.name ?? evo.target} size={36} />
+                      <ArrowLeft className="h-3.5 w-3.5 text-[var(--sg-teal)]" />
+                      <PokemonSprite src={fromSp?.sprite} alt={fromSp?.name ?? evo.fromName} size={36} />
                       <div>
                         <div className="text-xs font-semibold text-[var(--sg-text)]">
-                          {target?.name ?? prettifyConstant(evo.target, 'SPECIES_')}
+                          From {fromSp?.name ?? evo.fromName}
                         </div>
                         <div className="text-[10px] text-[var(--sg-muted)]">
                           {evo.label || prettifyConstant(evo.method, 'EVO_')}
-                          {evo.itemName ? ` · ${evo.itemName}` : ''}
                         </div>
                       </div>
                     </a>
                   );
                 })}
+                {detail &&
+                  detail.evolutions.map((evo, i) => {
+                    const target = resolveSpecies(core, evo.target);
+                    return (
+                      <a
+                        key={`${evo.target}-${i}`}
+                        href={target ? pokemonHref(target.slug) : undefined}
+                        className="flex items-center gap-2.5 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2 hover:border-[var(--sg-amber)] hover:bg-[var(--sg-surface-hover)]"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5 text-[var(--sg-amber)]" />
+                        <PokemonSprite src={target?.sprite} alt={target?.name ?? evo.target} size={36} />
+                        <div>
+                          <div className="text-xs font-semibold text-[var(--sg-text)]">
+                            {target?.name ?? prettifyConstant(evo.target, 'SPECIES_')}
+                          </div>
+                          <div className="text-[10px] text-[var(--sg-muted)]">
+                            {evo.label || prettifyConstant(evo.method, 'EVO_')}
+                            {evo.itemName ? ` · ${evo.itemName}` : ''}
+                          </div>
+                        </div>
+                      </a>
+                    );
+                  })}
               </div>
             </section>
           )}

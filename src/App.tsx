@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Component, type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   Backpack,
   BookOpen,
@@ -34,6 +34,44 @@ import {
   TrainersView,
 } from './components/ReferenceViews';
 
+class AtlasErrorBoundary extends Component<
+  { resetKey?: string; children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  state = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(err: Error) {
+    return { hasError: true, message: err?.message || 'Unexpected error.' };
+  }
+
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="pokenav-panel rounded-lg border border-[var(--sg-danger)]/50 p-4 text-center text-xs">
+          <div className="font-pixel text-[11px] uppercase text-[var(--sg-danger)]">
+            Panel Error
+          </div>
+          <p className="mt-1.5 text-[var(--sg-muted)]">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false, message: '' })}
+            className="pokenav-btn mt-3 rounded px-3 py-1 text-[11px] font-semibold"
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const NAV_ITEMS: ReadonlyArray<{ id: PageName; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'map', label: 'Map', icon: Compass },
   { id: 'pokedex', label: 'Pokédex', icon: BookOpen },
@@ -49,7 +87,7 @@ const NAV_ITEMS: ReadonlyArray<{ id: PageName; label: string; icon: React.Compon
 
 export default function App() {
   const route = useRoute();
-  const { theme, toggleTheme, difficulty, setSearchOpen } = useUi();
+  const { theme, toggleTheme, difficulty, setSearchOpen, entityDrawer } = useUi();
   const { activeRun } = useNuzlocke();
 
   const [core, setCore] = useState<AtlasCoreData | null>(null);
@@ -178,7 +216,7 @@ export default function App() {
               </p>
             </div>
           ) : (
-            <>
+            <AtlasErrorBoundary resetKey={`${route.page}:${route.param ?? ''}`}>
               {route.page === 'map' && (
                 <RegionMapView
                   core={core}
@@ -204,12 +242,18 @@ export default function App() {
               {route.page === 'frontier' && <FrontierView core={core} />}
               {route.page === 'guides' && <GuidesView />}
               {route.page === 'nuzlocke' && <NuzlockeManagerView core={core} />}
-            </>
+            </AtlasErrorBoundary>
           )}
         </div>
 
         {/* Docked Entity Detail Panel slides into free space beside open view */}
-        {core && <EntityDetailDrawer core={core} />}
+        {core && (
+          <AtlasErrorBoundary
+            resetKey={entityDrawer ? `${entityDrawer.kind}:${entityDrawer.key}` : ''}
+          >
+            <EntityDetailDrawer core={core} />
+          </AtlasErrorBoundary>
+        )}
       </main>
 
       {/* Footer */}

@@ -1,7 +1,7 @@
 # Soulgold Atlas — CHECKPOINT
 
-**Last updated:** `2026-12-27T23:11:30Z`
-**Status:** **Encounters Tab Re-click Fix & Slow-Blinking Selected Location Highlight COMPLETE, QA-VERIFIED & PUSHED**
+**Last updated:** `2026-12-27T23:23:30Z`
+**Status:** **Special Evolution "How to Obtain" Cards & Moves Tab Crash Fix COMPLETE, QA-VERIFIED & READY TO PUSH**
 
 ## Repository Details
 - **Repo root:** `.` (`soulgold-atlas`)
@@ -25,11 +25,18 @@
 12. **Collapsible Starter Picker, Multi-Option Gift Carousel & Reset Run Confirm** (`5b92b7e`) — collapsible starter picker (no duplicate row underneath), inline nickname edit on Team/Box/Graveyard cards, `resetRun` with inline confirm UI, Route 40 Ash-Greninja + `speciesNotes`, Odd Egg (7 options), Gachapon (27 starters), clickable `SpecialEncounterCard` carousel & hover sprite strips.
 13. **README & GitHub Public Page Refresh** (`af7d617`) — rewrote `README.md` for live app, updated GitHub description, homepage URL, and topics; confirmed Pages live via workflow.
 14. **Alternate-Form "How to Obtain" Cards** (`1f87c44`) — `src/lib/form-changes.ts` (`45` static forms + `115` dynamic Mega guide entries, `0` missing), prominent `How to Obtain` card on `SpeciesDetailView.tsx` with clickable base form, item drawer, inline mapped locations, move button, and guide deep link.
-15. **Encounters Tab Re-click Fix & Slow-Blinking Selected Location Highlight** (this commit):
+15. **Encounters Tab Re-click Fix & Slow-Blinking Selected Location Highlight** (`231ac2d`):
     - Fixed `src/App.tsx` so clicking the already-selected region ignores redundant navigation (preserving `?tab=encounters`).
     - Fixed `src/components/RouteDrawer.tsx` so regions with static/gift/special encounters (`Goldenrod City`, `Azalea Town`, `Olivine Lighthouse`, etc.) default to `Encounters` even when they have 0 wild encounter maps.
     - Added `.map-selected-blink` and `.offmap-selected-blink` slow pulsing highlights in `src/index.css` (`prefers-reduced-motion` respected) and wired them in `src/components/RegionMapView.tsx` (taking priority on selected on-map tiles and off-grid dock cards until closing or switching locations/tabs). Removed default browser focus ring (`focus:outline-none`) spotted in QA screenshot (`final_step_195.png`).
     - Verified `npm run typecheck`, `npm run build`, and browser QA (`eevee-starter` → Goldenrod City → re-click stays on `Encounters 6`; Route 29 & `Faraway Island` blink transitions; Close clears all blink classes; fresh Goldenrod click defaults to `Encounters 6`).
+16. **Special Evolution "How to Obtain" Cards & Moves Tab Crash Fix** (this commit):
+    - Generated `public/data/pre-evolutions.json` (`384` evolved targets, `170` non-plain-level edges across `156` species) and updated `scripts/sync-data.mjs` so future upstream syncs regenerate it automatically.
+    - Added `PreEvolutionEntry` in `src/lib/types.ts` and cached `loadPreEvolutions()` in `src/lib/data.ts`.
+    - Updated `src/components/SpeciesDetailView.tsx` to show a prominent **How to Obtain (`Special Evolution`)** card directly on evolved Pokémon pages (with clickable pre-evolution chip, condition label, resolved item + mapped locations, move drawer button, and mapped region link), plus backward `From <Pre-Evo>` cards in the **Evolutions** section for all evolved species.
+    - Fixed the Moves tab gray-out/crash root cause: `MoveData.abilityBoosts` is `Array<{ ability: string; percent: number }>` in `moves.json` (previously mistyped as `string[]`), causing React to crash and unmount `#root` whenever a boosted move (`Aerial Ace`, `Aura Sphere`, `Bite`, `Air Cutter`, `Crunch`, etc.) was opened. Fixed typing in `src/lib/types.ts` and rendering in `src/components/EntityDetailDrawer.tsx` (`Sharpness (+50%)`, `Iron Fist (+20%)`, etc.).
+    - Added `AtlasErrorBoundary` in `src/App.tsx` wrapping the main route views and `EntityDetailDrawer` so future unexpected render errors stay contained to a panel with Retry instead of blanking the app.
+    - Verified `npm run verify-data`, `npm run typecheck`, `npm run build`, and browser QA (`24` moves rapidly clicked on `#/moves` with `0` crashes, boost chips clickable; `annihilape`, `kingambit`, `sirfetchd`, `leafeon`, `milotic`, `bulbasaur`, `ivysaur` all verified, `final_step_225.png`).
 
 ## Next Step
 - Ready for ongoing feature polish or upstream data syncs (`npm run sync-data`). GitHub Pages is configured (`workflow`) and live at `https://itzshazo.github.io/soulgold-atlas/`.

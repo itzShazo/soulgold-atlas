@@ -1330,6 +1330,43 @@ function main() {
     writeJson(path.join(stageDataDir, 'gym-caps.json'), gymCaps);
     writeJson(path.join(stageDataDir, 'reverse-species-index.json'), reverseResult.data);
 
+    // Build reverse evolution index (pre-evolutions.json) for evolved species pages
+    const speciesByConst = new Map(species.map((s) => [s.constant, s]));
+    const preEvos = {};
+    const stageDetailsDir = path.join(stageDataDir, 'species-details');
+    if (fs.existsSync(stageDetailsDir)) {
+      for (const file of fs.readdirSync(stageDetailsDir).sort()) {
+        if (!file.endsWith('.json')) continue;
+        const fromSlug = file.slice(0, -5);
+        const fromSp = species.find((s) => s.slug === fromSlug);
+        const detail = JSON.parse(fs.readFileSync(path.join(stageDetailsDir, file), 'utf8'));
+        for (const e of detail.evolutions ?? []) {
+          const targetSp = speciesByConst.get(e.target);
+          if (!targetSp) continue;
+          const isPlain =
+            e.method === 'EVO_LEVEL' &&
+            (!Array.isArray(e.conditions) || e.conditions.length === 0) &&
+            /^Level \d+$/.test(e.label || '');
+          const entry = {
+            fromSlug,
+            fromConstant: fromSp?.constant ?? '',
+            fromName: fromSp?.name ?? fromSlug,
+            method: e.method ?? '',
+            label: e.label ?? '',
+            itemName: e.itemName || undefined,
+            conditions:
+              Array.isArray(e.conditions) && e.conditions.length > 0 ? e.conditions : undefined,
+            isSpecial: !isPlain,
+          };
+          const arr = preEvos[targetSp.slug] ?? (preEvos[targetSp.slug] = []);
+          if (!arr.some((x) => x.fromSlug === entry.fromSlug && x.label === entry.label)) {
+            arr.push(entry);
+          }
+        }
+      }
+    }
+    writeJson(path.join(stageDataDir, 'pre-evolutions.json'), preEvos);
+
     console.log('\n=== Sync Normalization Summary ===');
     console.log(`Stripped "?..." from trainer sprites: ${strippedTrainerSprites}`);
     console.log(

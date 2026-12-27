@@ -18,6 +18,7 @@ import {
   type MapRegionsData,
   type MoveData,
   type MoveLearnersData,
+  type PreEvolutionEntry,
   type RegionDef,
   type OffMapRegionDef,
   type ReverseSpeciesIndexData,
@@ -80,6 +81,7 @@ let speciesMetaPromise: Promise<SpeciesMeta> | null = null;
 let abilityUsagePromise: Promise<Record<string, AbilityUsageEntry>> | null = null;
 let frontierPromise: Promise<FrontierData> | null = null;
 let guidesPromise: Promise<GuideEntry[]> | null = null;
+let preEvolutionsPromise: Promise<Record<string, PreEvolutionEntry[]>> | null = null;
 
 const speciesDetailCache = new Map<string, Promise<SpeciesDetail>>();
 const moveLearnersCache = new Map<string, Promise<MoveLearnersData>>();
@@ -304,6 +306,16 @@ export function loadGuidesData(): Promise<GuideEntry[]> {
     });
   }
   return guidesPromise;
+}
+
+export function loadPreEvolutions(): Promise<Record<string, PreEvolutionEntry[]>> {
+  if (!preEvolutionsPromise) {
+    preEvolutionsPromise = fetchJson<Record<string, PreEvolutionEntry[]>>('pre-evolutions.json').catch((err) => {
+      preEvolutionsPromise = null;
+      throw err;
+    });
+  }
+  return preEvolutionsPromise;
 }
 
 /** Resolve any species constant (including aliases in reverseSpecies) to a SpeciesSummary. */

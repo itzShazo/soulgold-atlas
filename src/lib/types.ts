@@ -345,7 +345,7 @@ export interface MoveData {
   type: string;
   category: string;
   description: string;
-  abilityBoosts?: string[];
+  abilityBoosts?: Array<{ ability: string; percent: number }>;
   slug: string;
 }
 
@@ -377,6 +377,17 @@ export interface AbilityUsageEntry {
 export interface LocationSourceRef {
   map: string;
   source: string;
+}
+
+export interface PreEvolutionEntry {
+  fromSlug: string;
+  fromConstant: string;
+  fromName: string;
+  method: string;
+  label: string;
+  itemName?: string;
+  conditions?: string[];
+  isSpecial: boolean;
 }
 
 export interface ItemData {
