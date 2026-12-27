@@ -1,8 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpCircle,
   Award,
   Box,
   Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   Heart,
   MapPin,
@@ -14,13 +17,135 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { type AtlasCoreData, resolveSpecies } from '../lib/data';
+import { type AtlasCoreData, loadSpeciesDetail, resolveSpecies } from '../lib/data';
+import { prettifyConstant } from '../lib/format';
 import { type EncounterStatus, type MonLifeStatus, computeActiveLevelCap, useNuzlocke } from '../lib/nuzlocke';
 import { NUZLOCKE_ENCOUNTER_LOG_ORDER, STARTER_ENCOUNTER_KEY } from '../lib/progression';
 import { buildHref, mapHref, pokemonHref } from '../lib/router';
 import { STARTER_SPECIES } from '../lib/special-encounters';
+import { type SpeciesSummary } from '../lib/types';
 import { useUi } from '../lib/ui-state';
 import { PanelEmpty, PokemonSprite, StatusDot, TypeBadge } from './Badges';
+
+interface EvoOption {
+  targetConstant: string;
+  target: SpeciesSummary | null;
+  label: string;
+}
+
+function EvolutionControls({
+  core,
+  species,
+  onEvolve,
+  compact = false,
+}: {
+  core: AtlasCoreData;
+  species: SpeciesSummary;
+  onEvolve: (targetConstant: string, targetName: string) => void;
+  compact?: boolean;
+}) {
+  const [options, setOptions] = useState<EvoOption[]>([]);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setExpanded(false);
+    setOptions([]);
+    loadSpeciesDetail(species.slug)
+      .then((detail) => {
+        if (!active || !detail?.evolutions?.length) return;
+        const seen = new Set<string>();
+        const list: EvoOption[] = [];
+        for (const evo of detail.evolutions) {
+          if (!evo.target || seen.has(evo.target)) continue;
+          seen.add(evo.target);
+          const resolved = resolveSpecies(core, evo.target);
+          if (!resolved) continue;
+          const shortLabel =
+            evo.itemName || evo.label || prettifyConstant(evo.method, 'EVO_');
+          list.push({
+            targetConstant: resolved.constant,
+            target: resolved,
+            label: shortLabel,
+          });
+        }
+        setOptions(list);
+      })
+      .catch(() => {
+        if (active) setOptions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [core, species.slug]);
+
+  if (options.length === 0) return null;
+
+  if (options.length === 1) {
+    const evo = options[0]!;
+    const name = evo.target?.name ?? prettifyConstant(evo.targetConstant, 'SPECIES_');
+    return (
+      <button
+        type="button"
+        onClick={() => onEvolve(evo.targetConstant, name)}
+        title={`Evolve to ${name} (${evo.label})`}
+        className={`inline-flex items-center gap-1.5 rounded border border-[var(--sg-teal)]/50 bg-[var(--sg-teal-soft)] font-semibold text-[var(--sg-teal)] transition-colors hover:border-[var(--sg-teal)] ${
+          compact ? 'px-2 py-1 text-[10px]' : 'w-full justify-center px-2 py-1 text-[10px]'
+        }`}
+      >
+        <ArrowUpCircle className="h-3 w-3 shrink-0" />
+        <PokemonSprite src={evo.target?.sprite} alt={name} size={18} />
+        <span className="truncate">Evolve → {name}</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className={compact ? 'relative' : 'flex flex-col gap-1'}>
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className={`inline-flex items-center gap-1.5 rounded border border-[var(--sg-teal)]/50 bg-[var(--sg-teal-soft)] font-semibold text-[var(--sg-teal)] transition-colors hover:border-[var(--sg-teal)] ${
+          compact ? 'px-2 py-1 text-[10px]' : 'w-full justify-center px-2 py-1 text-[10px]'
+        }`}
+      >
+        <ArrowUpCircle className="h-3 w-3 shrink-0" />
+        <span>Evolve ({options.length})</span>
+        {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+      </button>
+      {expanded && (
+        <div
+          className={`grid gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-surface)] p-1.5 ${
+            compact
+              ? 'sm:absolute sm:right-0 sm:top-[calc(100%+4px)] sm:z-20 sm:w-64 sm:shadow-lg'
+              : ''
+          }`}
+        >
+          {options.map((evo) => {
+            const name = evo.target?.name ?? prettifyConstant(evo.targetConstant, 'SPECIES_');
+            return (
+              <button
+                key={evo.targetConstant}
+                type="button"
+                onClick={() => {
+                  setExpanded(false);
+                  onEvolve(evo.targetConstant, name);
+                }}
+                className="flex items-center gap-2 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-left text-[10px] hover:border-[var(--sg-teal)] hover:bg-[var(--sg-surface-hover)]"
+              >
+                <PokemonSprite src={evo.target?.sprite} alt={name} size={20} />
+                <span className="truncate font-semibold text-[var(--sg-text)]">{name}</span>
+                <span className="ml-auto truncate text-[9px] text-[var(--sg-muted)]">
+                  {evo.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
   const { difficulty } = useUi();
@@ -407,40 +532,86 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
           })}
         </div>
 
-        {starterRec?.status === 'caught' && (
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_240px]">
-            <input
-              type="text"
-              value={starterRec.nickname ?? ''}
-              onChange={(e) => setEncounter(STARTER_ENCOUNTER_KEY, { nickname: e.target.value })}
-              placeholder="Starter nickname (optional)…"
-              className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-1.5 text-xs text-[var(--sg-text)] placeholder:text-[var(--sg-muted)] focus:border-[var(--sg-amber)] focus:outline-none"
-            />
-            <div className="flex overflow-hidden rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]">
-              {(['alive', 'boxed', 'dead'] as MonLifeStatus[]).map((ls) => {
-                const active = (starterRec.lifeStatus ?? 'alive') === ls;
-                return (
-                  <button
-                    key={ls}
-                    type="button"
-                    onClick={() => setEncounter(STARTER_ENCOUNTER_KEY, { lifeStatus: ls })}
-                    className={`flex-1 py-1.5 text-[11px] font-semibold capitalize ${
-                      active
-                        ? ls === 'alive'
-                          ? 'bg-[var(--sg-success-soft)] text-[var(--sg-success)]'
-                          : ls === 'dead'
-                            ? 'bg-[var(--sg-danger-soft)] text-[var(--sg-danger)]'
-                            : 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
-                        : 'text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
-                    }`}
-                  >
-                    {ls}
-                  </button>
-                );
-              })}
+        {starterRec?.status === 'caught' && (() => {
+          const currentStarter = starterRec.speciesConstant
+            ? resolveSpecies(core, starterRec.speciesConstant)
+            : null;
+          const isEvolvedStarter = Boolean(
+            currentStarter &&
+              !STARTER_SPECIES.some((st) => st.constant === currentStarter.constant)
+          );
+          return (
+            <div className="mt-3 flex flex-col gap-2">
+              {currentStarter && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <PokemonSprite src={currentStarter.sprite} alt={currentStarter.name} size={28} />
+                    <a
+                      href={pokemonHref(currentStarter.slug)}
+                      className="truncate text-xs font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
+                    >
+                      {starterRec.nickname
+                        ? `${starterRec.nickname} (${currentStarter.name})`
+                        : currentStarter.name}
+                    </a>
+                    {isEvolvedStarter && (
+                      <span className="rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-teal)]">
+                        Evolved
+                      </span>
+                    )}
+                  </div>
+                  {(starterRec.lifeStatus ?? 'alive') !== 'dead' && (
+                    <EvolutionControls
+                      core={core}
+                      species={currentStarter}
+                      compact
+                      onEvolve={(targetConstant, targetName) => {
+                        setEncounter(STARTER_ENCOUNTER_KEY, { speciesConstant: targetConstant });
+                        setBanner({
+                          kind: 'ok',
+                          text: `Evolved ${currentStarter.name} → ${targetName}.`,
+                        });
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_240px]">
+                <input
+                  type="text"
+                  value={starterRec.nickname ?? ''}
+                  onChange={(e) => setEncounter(STARTER_ENCOUNTER_KEY, { nickname: e.target.value })}
+                  placeholder="Starter nickname (optional)…"
+                  className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-1.5 text-xs text-[var(--sg-text)] placeholder:text-[var(--sg-muted)] focus:border-[var(--sg-amber)] focus:outline-none"
+                />
+                <div className="flex overflow-hidden rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]">
+                  {(['alive', 'boxed', 'dead'] as MonLifeStatus[]).map((ls) => {
+                    const active = (starterRec.lifeStatus ?? 'alive') === ls;
+                    return (
+                      <button
+                        key={ls}
+                        type="button"
+                        onClick={() => setEncounter(STARTER_ENCOUNTER_KEY, { lifeStatus: ls })}
+                        className={`flex-1 py-1.5 text-[11px] font-semibold capitalize ${
+                          active
+                            ? ls === 'alive'
+                              ? 'bg-[var(--sg-success-soft)] text-[var(--sg-success)]'
+                              : ls === 'dead'
+                                ? 'bg-[var(--sg-danger-soft)] text-[var(--sg-danger)]'
+                                : 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
+                            : 'text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
+                        }`}
+                      >
+                        {ls}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </section>
 
       {/* Gym Badges & Auto-Calculated Level Caps */}
@@ -538,6 +709,19 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                             </a>
                           </div>
                         </div>
+                        {sp && col.id !== 'dead' && (
+                          <EvolutionControls
+                            core={core}
+                            species={sp}
+                            onEvolve={(targetConstant, targetName) => {
+                              setEncounter(mapKey, { speciesConstant: targetConstant });
+                              setBanner({
+                                kind: 'ok',
+                                text: `Evolved ${sp.name} → ${targetName}.`,
+                              });
+                            }}
+                          />
+                        )}
                         <div className="flex gap-1">
                           {(['alive', 'boxed', 'dead'] as MonLifeStatus[]).map((ls) => (
                             <button

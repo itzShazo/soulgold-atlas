@@ -1152,10 +1152,10 @@ export function RegionMapView({
               className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-3.5 py-3"
               onMouseLeave={() => setSidebarHoveredId(null)}
             >
-              {/* Notable Battles */}
+              {/* Boss Battles */}
               <section>
                 <h3 className="mb-1.5 flex items-center gap-1.5 font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-amber-bright)]">
-                  <Swords className="h-3 w-3" /> Notable Battles
+                  <Swords className="h-3 w-3" /> Boss Battles
                 </h3>
                 <ul className="flex flex-col gap-1">
                   {notableBattles.map((boss) => {

@@ -1,7 +1,7 @@
 # Soulgold Atlas — CHECKPOINT
 
-**Last updated:** `2026-12-27T10:52:40Z`
-**Status:** **Security Hardening Audit COMPLETE, BUILD & CSP-VERIFIED & PUSHED**
+**Last updated:** `2026-12-27T11:00:45Z`
+**Status:** **Nuzlocke Evolution Controls & Area Preview Boss Battles Rename COMPLETE, QA-VERIFIED & PUSHED**
 
 ## Repository Details
 - **Repo root:** `.` (`soulgold-atlas`)
@@ -17,14 +17,13 @@
 5. **Toolbar Alignment, Unified Hover→Click Transition & Trainers Encounter Path Sort** (`aee1483`) — truncated toolbar inside left column, seamless unified sidebar (`0px` shift), canonical 93-location Trainers Encounter Path sort.
 6. **Light Bezel, Starter Picker, Ordered Encounter Log & Static/Special Encounters** (`7ee635a`) — warm parchment light-mode bezel, starter picker, audited 150-slot progression log, initial 64 special encounters.
 7. **Copy Cleanup, 9-Starter Picker & Static/Special Pokémon Map Search** (`bfa8f51`) — minimal UI copy, all 9 starters from `src/ui_birch_case.c`, `SPECIAL_ENCOUNTERS_BY_SPECIES` reverse index, Route 50 Battle Café entries (67 total), static/special map highlighting & species back-links.
-8. **Upgraded Idle Area Preview Sidebar** (`34efe41`) — live snapshot header, Notable Battles (`Final Rival · Mt. Silver`), filterable Special Encounters (`Featured`/`Legend`/`Mythic`/`Gifts`), Day ≠ Night & Hard-Mode Boss Areas, zero-flicker `sidebarHoveredId` highlights.
-9. **Security Hardening Audit** (`05bffef`, `0302640`, `5123e46`, `7891eac`):
-   - **Secrets & Repo Exposure** (`05bffef`): removed absolute local path from `CHECKPOINT.md`; verified zero `.env` files, keys, tokens, or private URLs in working tree, git history, or `dist/`.
-   - **Dependency Audit**: `npm audit` reported **0 vulnerabilities** (`info/low/moderate/high/critical: 0`).
-   - **XSS & Safe Rendering** (`0302640`): zero unsafe DOM/eval APIs; upgraded external links to `rel="noopener noreferrer"`; added explicit URL protocol validation for markdown links & images in `ReferenceViews.tsx`; hardened `sanitizeRun` & `importJson` in `nuzlocke.tsx` (null-prototype maps, dangerous-key filter, 2 MB cap, strict type/enum/length checks, 50-run cap).
-   - **CSP & Browser Hardening** (`5123e46`): extracted inline theme script to `public/theme-init.js` (`%BASE_URL%theme-init.js`) so CSP `script-src` stays strictly `'self'` without `'unsafe-inline'`; added tailored CSP + `<meta name="referrer" content="no-referrer" />` in `index.html`.
-   - **GitHub Actions Hardening** (`7891eac`): scoped `pages: write` and `id-token: write` strictly to `deploy` job, kept `contents: read` on top-level & `build`, added `persist-credentials: false` on checkout.
-   - Verified `npm run typecheck`, `npm run build` (`174.53 kB` gzip JS), `curl` HTTP `200` on `theme-init.js`/`guides.json`, and browser smoke test (0 CSP violations, Light reload persistence verified).
+8. **Upgraded Idle Area Preview Sidebar** (`34efe41`) — live snapshot header, Boss Battles (`Final Rival · Mt. Silver`), filterable Special Encounters (`Featured`/`Legend`/`Mythic`/`Gifts`), Day ≠ Night & Hard-Mode Boss Areas, zero-flicker `sidebarHoveredId` highlights.
+9. **Security Hardening Audit** (`05bffef`, `0302640`, `5123e46`, `7891eac`, `820c513`) — removed local path from `CHECKPOINT.md`, `0` `npm audit` vulnerabilities, `rel="noopener noreferrer"`, markdown URL protocol validation, strict `sanitizeRun`/`importJson`, externalized `theme-init.js` + strict CSP (`script-src 'self'`) + `no-referrer`, least-privilege `deploy.yml` permissions.
+10. **Nuzlocke Evolution Controls & Boss Battles Rename** (this commit):
+    - Added `EvolutionControls` in `src/components/NuzlockeManagerView.tsx` using cached `loadSpeciesDetail()` evolutions: single-target 1-click `Evolve → Name` and expandable `Evolve (N)` menu for branching evolutions (e.g. Quilava → Typhlosion / Hisuian Typhlosion, Eevee).
+    - Wired into both the Starter strip (displays evolved form + `EVOLVED` badge) and every `Alive`/`Boxed` Team & Box card; hidden on `Dead` Pokémon. Preserves nickname, lifeStatus, route slot, and keeps previous evolution(s) marked caught in Oak's Dex while marking the new stage caught.
+    - Renamed `Notable Battles` to `Boss Battles` in `src/components/RegionMapView.tsx`.
+    - Verified `npm run typecheck`, `npm run build` (`175.47 kB` gzip JS), and browser QA (`Cyndaquil` → `Quilava` → `Typhlosion`, `dead` hides evolve button, `BOSS BATTLES` heading).
 
 ## Next Step / User Action
 - Switch GitHub Pages **Source** from `Deploy from a branch` to **`GitHub Actions`** at `https://github.com/itzShazo/soulgold-atlas/settings/pages` and run **Deploy to GitHub Pages** once to publish `https://itzshazo.github.io/soulgold-atlas/`.
