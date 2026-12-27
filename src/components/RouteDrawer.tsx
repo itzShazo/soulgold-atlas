@@ -47,12 +47,14 @@ export function RouteDrawer({
   initialSubMap,
   initialTab,
   onClose,
+  embedded = false,
 }: {
   core: AtlasCoreData;
   regionId: string;
   initialSubMap?: string | null;
   initialTab?: DrawerTab | null;
   onClose: () => void;
+  embedded?: boolean;
 }) {
   const {
     difficulty: globalDifficulty,
@@ -187,22 +189,8 @@ export function RouteDrawer({
 
   if (!region) return null;
 
-  return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-end lg:sticky lg:top-[98px] lg:z-20 lg:block lg:w-[390px] xl:w-[430px] lg:shrink-0 lg:self-start"
-      role="region"
-      aria-label={`${region.name} details`}
-    >
-      {/* Mobile backdrop only — desktop docks side-by-side with live map */}
-      <button
-        type="button"
-        onClick={onClose}
-        className="absolute inset-0 bg-[var(--sg-backdrop)] backdrop-blur-[1px] lg:hidden"
-        aria-label="Close route drawer"
-      />
-
-      {/* Panel */}
-      <aside className="pokenav-panel animate-drawer-in relative z-10 flex h-[86vh] w-full flex-col overflow-hidden rounded-t-xl lg:h-[calc(100vh-114px)] lg:rounded-xl">
+  const innerContent = (
+    <>
         {/* Header */}
         <header className="flex items-start justify-between gap-3 border-b border-[var(--sg-border)] bg-[var(--sg-surface-elevated)] px-4 py-3">
           <div className="min-w-0">
@@ -667,6 +655,36 @@ export function RouteDrawer({
             </div>
           )}
         </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div
+        key={regionId}
+        className="animate-panel-fade flex h-full flex-col overflow-hidden"
+        role="region"
+        aria-label={`${region.name} details`}
+      >
+        {innerContent}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-end lg:sticky lg:top-[98px] lg:z-20 lg:block lg:w-[390px] xl:w-[430px] lg:shrink-0 lg:self-start"
+      role="region"
+      aria-label={`${region.name} details`}
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        className="absolute inset-0 bg-[var(--sg-backdrop)] backdrop-blur-[1px] lg:hidden"
+        aria-label="Close route drawer"
+      />
+      <aside className="pokenav-panel animate-sheet-in relative z-10 flex h-[86vh] w-full flex-col overflow-hidden rounded-t-xl lg:h-[calc(100vh-114px)] lg:rounded-xl">
+        {innerContent}
       </aside>
     </div>
   );

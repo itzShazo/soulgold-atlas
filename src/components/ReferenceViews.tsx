@@ -588,15 +588,119 @@ export function MachinesView({ core }: { core: AtlasCoreData }) {
 /* TRAINERS VIEW                                                              */
 /* -------------------------------------------------------------------------- */
 
+/* Canonical Johto / Soul Gold expected playthrough encounter order for all 93 trainer locations */
+const ENCOUNTER_PATH_ORDER: ReadonlyArray<string> = [
+  'New Bark Town',
+  'Cherrygrove City',
+  'Route 30',
+  'Route 31',
+  'Sprout Tower 1F',
+  'Sprout Tower 2F',
+  'Sprout Tower 3F',
+  'Violet City Trainer School',
+  'Violet City Gym',
+  'Ruins of Alph Outside',
+  'Route 32',
+  'Union Cave 1F',
+  'Union Cave B1F',
+  'Union Cave B2F',
+  'Route 33',
+  'Slowpoke Well B1F',
+  'Azalea Town',
+  'Azalea Town Gym',
+  'Ilex Forest',
+  'Route 34',
+  'Goldenrod Shore',
+  'Goldenrod Apartment',
+  'Goldenrod City Department Store 6F',
+  'Goldenrod City Underground Tunnel',
+  'Goldenrod City Underground Switches',
+  'Goldenrod City Underground Storage',
+  'Goldenrod City Gym',
+  'Route 35',
+  'National Park Normal',
+  'Route 36',
+  'Route 37',
+  'Ecruteak City Theater',
+  'Burned Tower 1F',
+  'Ecruteak City Gym',
+  'Route 38',
+  'Route 39',
+  'Olivine City Lighthouse',
+  'Olivine City Cafe',
+  'Olivine City Port Inside',
+  'Route 40',
+  'Route 41',
+  'Cianwood City',
+  'Cianwood Gym',
+  'Olivine City Gym',
+  'Route 42',
+  'Mt Mortar 1F North',
+  'Mt Mortar B1F',
+  'Mt Mortar 2F',
+  'Route 43',
+  'Lake of Rage',
+  'Rocket Hideout B1F',
+  'Rocket Hideout B2F',
+  'Rocket Hideout B3F',
+  'Mahogany Town Gym',
+  'Goldenrod City Radio Tower 1F',
+  'Goldenrod City Radio Tower 2F',
+  'Goldenrod City Radio Tower 3F',
+  'Goldenrod City Radio Tower 4F',
+  'Goldenrod City Radio Tower 5F',
+  'Route 44',
+  'Ice Path 1F',
+  'Blackthorn City Gym',
+  "Dragon's Den Cavern",
+  'Route 45',
+  'Route 46',
+  'Bellchime Trail',
+  'Route 27',
+  'Route 26',
+  'Victory Road 1F',
+  'Pokemon League Wills Room',
+  'Pokemon League Kogas Room',
+  'Pokemon League Brunos Room',
+  'Pokemon League Karens Room',
+  'Pokemon League Champions Room',
+  'Route 47',
+  'South Shore',
+  'Lost Woods',
+  'Railway Cave',
+  'Railway Cave 2F',
+  'Vajra Desert West',
+  'Vajra Desert East',
+  'Vajra Desert East Cave',
+  'Vajra Pyramid Floor 4',
+  'Route 49',
+  'Route 50',
+  'Snowtop Mountain B1F',
+  'Kitakami Border',
+  'Kitakami Houses',
+  'Kitakami Temple Battle Room',
+  'Mt. Silver Summit Day',
+  'Nameless Cave B2F',
+  'Battle Cafe',
+  'Title Defense',
+];
+
+const ENCOUNTER_PATH_INDEX = new Map<string, number>(
+  ENCOUNTER_PATH_ORDER.map((loc, idx) => [loc, idx])
+);
+
+type TrainerSortMode = 'path' | 'level-asc' | 'level-desc' | 'name';
+
 export function TrainersView({ core }: { core: AtlasCoreData }) {
   const { difficulty } = useUi();
   const { activeRun, toggleTrainerDefeated } = useNuzlocke();
   const [query, setQuery] = useState('');
   const [diffFilter, setDiffFilter] = useState<'all' | 'Normal' | 'Hard'>(difficulty);
+  const [sortBy, setSortBy] = useState<TrainerSortMode>('path');
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return core.trainers.filter((tr) => {
+    const filtered = core.trainers.filter((tr) => {
       if (diffFilter !== 'all' && tr.difficulty !== diffFilter) return false;
       if (q) {
         const hitName = tr.displayName.toLowerCase().includes(q);
@@ -606,7 +710,126 @@ export function TrainersView({ core }: { core: AtlasCoreData }) {
       }
       return true;
     });
-  }, [core.trainers, query, diffFilter]);
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      if (sortBy === 'path') {
+        const la = a.locations[0] ?? '';
+        const lb = b.locations[0] ?? '';
+        const ia = ENCOUNTER_PATH_INDEX.get(la) ?? 9999;
+        const ib = ENCOUNTER_PATH_INDEX.get(lb) ?? 9999;
+        if (ia !== ib) return ia - ib;
+        if (la !== lb) return la.localeCompare(lb);
+        if (a.averageLevel !== b.averageLevel) return a.averageLevel - b.averageLevel;
+        return a.displayName.localeCompare(b.displayName);
+      }
+      if (sortBy === 'level-asc') {
+        return a.averageLevel - b.averageLevel || a.displayName.localeCompare(b.displayName);
+      }
+      if (sortBy === 'level-desc') {
+        return b.averageLevel - a.averageLevel || a.displayName.localeCompare(b.displayName);
+      }
+      return a.displayName.localeCompare(b.displayName);
+    });
+    return sorted;
+  }, [core.trainers, query, diffFilter, sortBy]);
+
+  // Group into ordered location sections when sorting by Encounter Path
+  const groupedByPath = useMemo(() => {
+    if (sortBy !== 'path') return null;
+    const groups: Array<{ location: string; orderIdx: number; trainers: typeof list }> = [];
+    for (const tr of list) {
+      const loc = tr.locations[0] ?? 'Other';
+      const last = groups[groups.length - 1];
+      if (last && last.location === loc) {
+        last.trainers.push(tr);
+      } else {
+        groups.push({
+          location: loc,
+          orderIdx: ENCOUNTER_PATH_INDEX.get(loc) ?? -1,
+          trainers: [tr],
+        });
+      }
+    }
+    return groups;
+  }, [list, sortBy]);
+
+  const renderCard = (tr: (typeof list)[number]) => {
+    const key = trainerKey(tr.constant, tr.difficulty);
+    const defeated = Boolean(activeRun.defeatedTrainers[key]);
+    const loc = tr.locations[0];
+    const locInfo = loc ? core.locationMap.trainers[loc] : null;
+    return (
+      <article key={key} className="pokenav-panel flex flex-col gap-2 rounded-lg p-3">
+        <div className="flex items-center gap-2.5">
+          <PokemonSprite
+            src={tr.sprite}
+            alt={tr.displayName}
+            size={38}
+            className="rounded bg-[var(--sg-bg-subtle)]"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <h2
+                className={`truncate text-sm font-bold ${
+                  defeated ? 'line-through text-[var(--sg-muted)]' : 'text-[var(--sg-text)]'
+                }`}
+              >
+                {tr.displayName}
+              </h2>
+              {tr.difficulty === 'Hard' && (
+                <span className="rounded bg-[var(--sg-danger-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-danger)]">
+                  Hard
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {locInfo ? (
+                <a
+                  href={mapHref(locInfo.regionId, null, 'trainers')}
+                  className="inline-flex items-center gap-1 text-[11px] text-[var(--sg-teal)] hover:underline"
+                >
+                  <MapPin className="h-3 w-3" /> {loc}
+                </a>
+              ) : (
+                <span className="text-[11px] text-[var(--sg-muted)]">{loc ?? '—'}</span>
+              )}
+              <span className="font-mono-data text-[10px] text-[var(--sg-muted)]">
+                · Avg Lv {tr.averageLevel}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => toggleTrainerDefeated(key)}
+            className={`rounded border px-2 py-1 text-[10px] font-semibold ${
+              defeated
+                ? 'border-[var(--sg-success)] bg-[var(--sg-success-soft)] text-[var(--sg-success)]'
+                : 'border-[var(--sg-border)] text-[var(--sg-muted)] hover:border-[var(--sg-success)]'
+            }`}
+          >
+            {defeated ? 'Done' : 'Defeat'}
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {tr.party.map((mon, idx) => {
+            const sp = resolveSpecies(core, mon.constant);
+            return sp ? (
+              <a
+                key={idx}
+                href={pokemonHref(sp.slug)}
+                className="inline-flex items-center gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-1.5 py-0.5 text-[10px] hover:border-[var(--sg-amber)]"
+              >
+                <PokemonSprite src={mon.sprite ?? sp.sprite} alt={mon.displayName} size={20} />
+                <span>{mon.displayName}</span>
+                <span className="font-mono-data text-[var(--sg-amber-bright)]">{mon.level}</span>
+              </a>
+            ) : null;
+          })}
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 px-3 py-4 sm:px-5">
@@ -619,8 +842,19 @@ export function TrainersView({ core }: { core: AtlasCoreData }) {
             {list.length} trainer entries — click a location to inspect full move/IV/EV cards on the map
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SearchInput value={query} onChange={setQuery} placeholder="Search trainer, route, or mon…" />
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as TrainerSortMode)}
+            aria-label="Sort trainers"
+            className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2.5 py-1.5 text-xs text-[var(--sg-text)] focus:border-[var(--sg-amber)] focus:outline-none"
+          >
+            <option value="path">Sort: Encounter Path</option>
+            <option value="level-asc">Sort: Level (Low → High)</option>
+            <option value="level-desc">Sort: Level (High → Low)</option>
+            <option value="name">Sort: Name (A → Z)</option>
+          </select>
           <div className="inline-flex overflow-hidden rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]">
             {(['all', 'Normal', 'Hard'] as const).map((d) => (
               <button
@@ -642,77 +876,46 @@ export function TrainersView({ core }: { core: AtlasCoreData }) {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-        {list.slice(0, 150).map((tr) => {
-          const key = trainerKey(tr.constant, tr.difficulty);
-          const defeated = Boolean(activeRun.defeatedTrainers[key]);
-          const loc = tr.locations[0];
-          const locInfo = loc ? core.locationMap.trainers[loc] : null;
-          return (
-            <article
-              key={key}
-              className="pokenav-panel flex flex-col gap-2 rounded-lg p-3"
-            >
-              <div className="flex items-center gap-2.5">
-                <PokemonSprite src={tr.sprite} alt={tr.displayName} size={38} className="rounded bg-[var(--sg-bg-subtle)]" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className={`truncate text-sm font-bold ${defeated ? 'line-through text-[var(--sg-muted)]' : 'text-[var(--sg-text)]'}`}>
-                      {tr.displayName}
-                    </h2>
-                    {tr.difficulty === 'Hard' && (
-                      <span className="rounded bg-[var(--sg-danger-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-danger)]">
-                        Hard
+      {groupedByPath ? (
+        <div className="flex flex-col gap-5">
+          {groupedByPath.map((group) => {
+            const locInfo = core.locationMap.trainers[group.location];
+            return (
+              <section key={group.location} className="flex flex-col gap-2.5">
+                <header className="flex items-center justify-between gap-2 border-b border-[var(--sg-border)] pb-1.5">
+                  <div className="flex items-center gap-2">
+                    {group.orderIdx >= 0 && (
+                      <span className="rounded bg-[var(--sg-amber-soft)] px-1.5 py-0.5 font-mono-data text-[10px] font-bold text-[var(--sg-amber-bright)]">
+                        #{group.orderIdx + 1}
                       </span>
                     )}
+                    <h2 className="font-pixel text-xs uppercase tracking-wider text-[var(--sg-teal)]">
+                      {group.location}
+                    </h2>
+                    <span className="font-mono-data text-[10px] text-[var(--sg-muted)]">
+                      ({group.trainers.length})
+                    </span>
                   </div>
-                  {locInfo ? (
+                  {locInfo && (
                     <a
                       href={mapHref(locInfo.regionId, null, 'trainers')}
-                      className="inline-flex items-center gap-1 text-[11px] text-[var(--sg-teal)] hover:underline"
+                      className="text-[11px] font-medium text-[var(--sg-teal)] hover:underline"
                     >
-                      <MapPin className="h-3 w-3" /> {loc}
+                      Open on map →
                     </a>
-                  ) : (
-                    <span className="text-[11px] text-[var(--sg-muted)]">{loc ?? '—'}</span>
                   )}
+                </header>
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                  {group.trainers.map(renderCard)}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => toggleTrainerDefeated(key)}
-                  className={`rounded border px-2 py-1 text-[10px] font-semibold ${
-                    defeated
-                      ? 'border-[var(--sg-success)] bg-[var(--sg-success-soft)] text-[var(--sg-success)]'
-                      : 'border-[var(--sg-border)] text-[var(--sg-muted)] hover:border-[var(--sg-success)]'
-                  }`}
-                >
-                  {defeated ? 'Done' : 'Defeat'}
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {tr.party.map((mon, idx) => {
-                  const sp = resolveSpecies(core, mon.constant);
-                  return sp ? (
-                    <a
-                      key={idx}
-                      href={pokemonHref(sp.slug)}
-                      className="inline-flex items-center gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-1.5 py-0.5 text-[10px] hover:border-[var(--sg-amber)]"
-                    >
-                      <PokemonSprite src={mon.sprite ?? sp.sprite} alt={mon.displayName} size={20} />
-                      <span>{mon.displayName}</span>
-                      <span className="font-mono-data text-[var(--sg-amber-bright)]">{mon.level}</span>
-                    </a>
-                  ) : null;
-                })}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      {list.length > 150 && (
-        <p className="text-center text-xs text-[var(--sg-muted)]">
-          Showing first 150 of {list.length} matches. Narrow your search to see specific trainers.
-        </p>
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+          {list.map(renderCard)}
+        </div>
       )}
     </div>
   );

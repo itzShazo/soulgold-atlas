@@ -21,7 +21,6 @@ import { CommandPalette } from './components/CommandPalette';
 import { EntityDetailDrawer } from './components/EntityDetailDrawer';
 import { NuzlockeManagerView } from './components/NuzlockeManagerView';
 import { RegionMapView } from './components/RegionMapView';
-import { RouteDrawer } from './components/RouteDrawer';
 import { SpeciesDetailView } from './components/SpeciesDetailView';
 import { VersionBadge } from './components/VersionBadge';
 import {
@@ -50,7 +49,7 @@ const NAV_ITEMS: ReadonlyArray<{ id: PageName; label: string; icon: React.Compon
 
 export default function App() {
   const route = useRoute();
-  const { theme, toggleTheme, difficulty, setSearchOpen, entityDrawer } = useUi();
+  const { theme, toggleTheme, difficulty, setSearchOpen } = useUi();
   const { activeRun } = useNuzlocke();
 
   const [core, setCore] = useState<AtlasCoreData | null>(null);
@@ -65,7 +64,6 @@ export default function App() {
   const selectedRegionId = route.page === 'map' ? route.query.get('region') : null;
   const selectedSubMap = route.page === 'map' ? route.query.get('sub') : null;
   const selectedTab = route.page === 'map' ? (route.query.get('tab') as 'encounters' | 'trainers' | 'items' | null) : null;
-  const hasDockedPanel = Boolean(selectedRegionId || entityDrawer);
 
   const levelCap = useMemo(() => {
     if (!core) return null;
@@ -185,8 +183,10 @@ export default function App() {
                 <RegionMapView
                   core={core}
                   selectedRegionId={selectedRegionId}
+                  selectedSubMap={selectedSubMap}
+                  selectedTab={selectedTab}
                   onSelectRegion={(regionId) => navigate('map', null, { region: regionId })}
-                  compact={hasDockedPanel}
+                  onCloseRegion={() => navigate('map', null, undefined, true)}
                 />
               )}
               {route.page === 'pokemon' && (
@@ -205,16 +205,7 @@ export default function App() {
           )}
         </div>
 
-        {/* Docked Side Panels (no backdrop overlap on desktop) */}
-        {core && selectedRegionId && (
-          <RouteDrawer
-            core={core}
-            regionId={selectedRegionId}
-            initialSubMap={selectedSubMap}
-            initialTab={selectedTab}
-            onClose={() => navigate('map', null, undefined, true)}
-          />
-        )}
+        {/* Docked Entity Detail Panel slides into free space beside open view */}
         {core && <EntityDetailDrawer core={core} />}
       </main>
 
