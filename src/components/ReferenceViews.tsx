@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -24,6 +24,7 @@ import {
   normalizeCategoryKey,
   normalizeTypeKey,
   prettifyConstant,
+  slugify,
 } from '../lib/format';
 import { useNuzlocke } from '../lib/nuzlocke';
 import { mapHref, pokemonHref } from '../lib/router';
@@ -878,7 +879,18 @@ export function FrontierView({ core }: { core: AtlasCoreData }) {
 /* GUIDES VIEW                                                                */
 /* -------------------------------------------------------------------------- */
 
+function extractHeadingText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractHeadingText).join('');
+  if (node && typeof node === 'object' && 'props' in node) {
+    const el = node as { props?: { children?: ReactNode } };
+    return extractHeadingText(el.props?.children);
+  }
+  return '';
+}
+
 export function GuidesView() {
+  const { openEntity } = useUi();
   const [guides, setGuides] = useState<GuideEntry[] | null>(null);
   const [activeSlug, setActiveSlug] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
@@ -900,10 +912,12 @@ export function GuidesView() {
 
   const current = guides?.find((g) => g.slug === activeSlug) ?? null;
 
+  const headingId = (children: ReactNode) => `guide-${slugify(extractHeadingText(children))}`;
+
   return (
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-3 py-4 sm:px-5">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
-        <aside className="pokenav-panel rounded-lg p-3 lg:sticky lg:top-[76px] lg:self-start">
+        <aside className="pokenav-panel rounded-lg p-3 lg:sticky lg:top-[98px] lg:self-start">
           <h1 className="mb-2.5 flex items-center gap-1.5 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
             <BookOpen className="h-3.5 w-3.5" /> Guides
           </h1>
@@ -912,7 +926,10 @@ export function GuidesView() {
               <button
                 key={g.slug}
                 type="button"
-                onClick={() => setActiveSlug(g.slug)}
+                onClick={() => {
+                  setActiveSlug(g.slug);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 className={`rounded border px-2.5 py-2 text-left text-xs transition-colors ${
                   activeSlug === g.slug
                     ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)] font-semibold text-[var(--sg-amber-bright)]'
@@ -942,20 +959,117 @@ export function GuidesView() {
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
-                  h1: (props) => <h2 className="mt-5 mb-2 text-lg font-bold text-[var(--sg-amber-bright)]" {...props} />,
-                  h2: (props) => <h3 className="mt-5 mb-2 border-b border-[var(--sg-border)] pb-1 text-base font-bold text-[var(--sg-text)]" {...props} />,
-                  h3: (props) => <h4 className="mt-4 mb-1.5 text-sm font-bold text-[var(--sg-teal)]" {...props} />,
+                  h1: ({ children, ...props }) => (
+                    <h2
+                      id={headingId(children)}
+                      className="scroll-mt-28 mt-5 mb-2 text-lg font-bold text-[var(--sg-amber-bright)]"
+                      {...props}
+                    >
+                      {children}
+                    </h2>
+                  ),
+                  h2: ({ children, ...props }) => (
+                    <h3
+                      id={headingId(children)}
+                      className="scroll-mt-28 mt-5 mb-2 border-b border-[var(--sg-border)] pb-1 text-base font-bold text-[var(--sg-text)]"
+                      {...props}
+                    >
+                      {children}
+                    </h3>
+                  ),
+                  h3: ({ children, ...props }) => (
+                    <h4
+                      id={headingId(children)}
+                      className="scroll-mt-28 mt-4 mb-1.5 text-sm font-bold text-[var(--sg-teal)]"
+                      {...props}
+                    >
+                      {children}
+                    </h4>
+                  ),
                   p: (props) => <p className="mb-3" {...props} />,
                   ul: (props) => <ul className="mb-3 list-disc pl-5 space-y-1" {...props} />,
                   ol: (props) => <ol className="mb-3 list-decimal pl-5 space-y-1" {...props} />,
-                  a: (props) => (
-                    <a
-                      className="text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
-                      target={props.href?.startsWith('http') ? '_blank' : undefined}
-                      rel={props.href?.startsWith('http') ? 'noreferrer' : undefined}
-                      {...props}
-                    />
-                  ),
+                  a: ({ href, children, ...props }) => {
+                    // 1. In-page anchor links (FAQ TOC) — prevent hash router from redirecting to #/map
+                    if (href && href.startsWith('#') && !href.startsWith('#/')) {
+                      const rawId = href.slice(1);
+                      return (
+                        <a
+                          href={href}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            const target =
+                              document.getElementById(`guide-${rawId}`) ??
+                              document.getElementById(rawId);
+                            target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          className="cursor-pointer text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
+                          {...props}
+                        >
+                          {children}
+                        </a>
+                      );
+                    }
+
+                    // 2. Rewrite upstream eemeliri.github.io/soulgold/* links to internal app routes/drawers
+                    if (href) {
+                      const pokeMatch = href.match(/^https:\/\/eemeliri\.github\.io\/soulgold\/pokedex\/([^/?#]+)\/?/);
+                      if (pokeMatch?.[1]) {
+                        return (
+                          <a
+                            href={pokemonHref(pokeMatch[1])}
+                            className="font-medium text-[var(--sg-amber-bright)] underline decoration-[var(--sg-amber)]/40 hover:decoration-[var(--sg-amber)]"
+                            {...props}
+                          >
+                            {children}
+                          </a>
+                        );
+                      }
+
+                      const itemMatch = href.match(/^https:\/\/eemeliri\.github\.io\/soulgold\/items\/([^/?#]+)\/?/);
+                      if (itemMatch?.[1]) {
+                        const itemSlug = itemMatch[1];
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => openEntity({ kind: 'item', key: itemSlug })}
+                            className="cursor-pointer font-medium text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
+                          >
+                            {children}
+                          </button>
+                        );
+                      }
+
+                      const guideMatch = href.match(/^https:\/\/eemeliri\.github\.io\/soulgold\/guides\/([^/?#]+)\/?/);
+                      if (guideMatch?.[1]) {
+                        const targetSlug = guideMatch[1];
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveSlug(targetSlug);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="cursor-pointer font-medium text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
+                          >
+                            {children}
+                          </button>
+                        );
+                      }
+                    }
+
+                    return (
+                      <a
+                        href={href}
+                        className="text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
+                        target={href?.startsWith('http') ? '_blank' : undefined}
+                        rel={href?.startsWith('http') ? 'noreferrer' : undefined}
+                        {...props}
+                      >
+                        {children}
+                      </a>
+                    );
+                  },
                   table: (props) => (
                     <div className="my-3 overflow-x-auto">
                       <table className="w-full border-collapse text-left text-xs" {...props} />

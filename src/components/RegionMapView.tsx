@@ -41,13 +41,26 @@ interface RegionHoverData {
   allEncounterSpecies: Set<string>;
 }
 
-function serializeMethodSignature(methods: Array<{ key: string; mons: Array<{ species: string; minLevel: number; maxLevel: number; rate: number }> }>): string {
-  return methods
-    .map(
-      (m) =>
-        `${m.key}:${m.mons.map((x) => `${x.species}@${x.minLevel}-${x.maxLevel}:${x.rate}`).join(',')}`
-    )
-    .join('|');
+function collectUniqueSpecies(
+  methods: Array<{ mons: Array<{ species: string; hasSpecies: boolean }> }>
+): Set<string> {
+  const set = new Set<string>();
+  for (const m of methods) {
+    for (const mon of m.mons) {
+      if (mon.hasSpecies && mon.species && mon.species !== 'SPECIES_NONE') {
+        set.add(mon.species);
+      }
+    }
+  }
+  return set;
+}
+
+function setsDiffer(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return true;
+  for (const item of a) {
+    if (!b.has(item)) return true;
+  }
+  return false;
 }
 
 export function RegionMapView({
@@ -76,9 +89,10 @@ export function RegionMapView({
   );
 
   // Build rich per-region preview data reacting immediately to Day/Night & Normal/Hard
-  const { regionStats, timeVariantRegionIds } = useMemo(() => {
+  const { regionStats, timeVariantRegionIds, hardRegionIds } = useMemo(() => {
     const map = new Map<string, RegionHoverData>();
     const timeVariantIds: string[] = [];
+    const hardIds = new Set<string>();
     const allRegions = [...core.mapRegions.regions, ...core.mapRegions.offMap];
 
     for (const r of allRegions) {
@@ -110,7 +124,7 @@ export function RegionMapView({
         const dayVar = enc.variants.find((v) => v.time === 'Day');
         const nightVar = enc.variants.find((v) => v.time === 'Night');
         if (dayVar && nightVar) {
-          if (serializeMethodSignature(dayVar.methods) !== serializeMethodSignature(nightVar.methods)) {
+          if (setsDiffer(collectUniqueSpecies(dayVar.methods), collectUniqueSpecies(nightVar.methods))) {
             hasDistinctTimeVariants = true;
           }
         }
@@ -180,6 +194,10 @@ export function RegionMapView({
         }
       }
 
+      if (hasHardBoss) {
+        hardIds.add(r.id);
+      }
+
       map.set(r.id, {
         encounterCount: allEncounterSpecies.size,
         trainerCount: trainers.length,
@@ -195,7 +213,7 @@ export function RegionMapView({
       });
     }
 
-    return { regionStats: map, timeVariantRegionIds: timeVariantIds };
+    return { regionStats: map, timeVariantRegionIds: timeVariantIds, hardRegionIds: hardIds };
   }, [core, timeOfDay, difficulty, activeRun.defeatedTrainers]);
 
   // Suggestions for Highlight Pokémon search box
@@ -400,6 +418,23 @@ export function RegionMapView({
         </div>
       </section>
 
+      {/* Active Hard-mode highlight banner */}
+      {!isFiltering && difficulty === 'Hard' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--sg-danger)]/50 bg-[var(--sg-danger-soft)] px-3 py-2 text-xs">
+          <div className="flex items-center gap-2 text-[var(--sg-text)]">
+            <Swords className="h-3.5 w-3.5 shrink-0 text-[var(--sg-danger)]" />
+            <span>
+              <strong className="text-[var(--sg-danger)]">Hard Mode</strong> — highlighting{' '}
+              <strong className="font-mono-data">{hardRegionIds.size}</strong> areas with differing
+              Hard-mode boss fights
+            </span>
+          </div>
+          <span className="text-[11px] text-[var(--sg-muted)]">
+            Hover or click any highlighted tile to inspect
+          </span>
+        </div>
+      )}
+
       {/* Active Pokémon highlight banner */}
       {isFiltering && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--sg-amber)]/50 bg-[var(--sg-amber-soft)] px-3 py-2 text-xs">
@@ -518,15 +553,15 @@ export function RegionMapView({
                 style={{ transition: 'fill-opacity 220ms ease, fill 220ms ease' }}
               />
 
-              {/* Subtle dimming when filtering by Pokémon so matched routes pop */}
-              {isFiltering && (
+              {/* Subtle dimming when filtering by Pokémon or highlighting Hard-mode fights */}
+              {(isFiltering || difficulty === 'Hard') && (
                 <rect
                   x="0"
                   y="0"
                   width={viewW}
                   height={viewH}
                   fill="#040c10"
-                  fillOpacity="0.45"
+                  fillOpacity={isFiltering ? '0.45' : '0.32'}
                   pointerEvents="none"
                 />
               )}
@@ -536,8 +571,9 @@ export function RegionMapView({
                 const isSelected = selectedRegionId === region.id;
                 const isHovered = hoveredId === region.id;
                 const isMatched = highlightedRegionIds.has(region.id);
+                const isHardHighlight = !isFiltering && difficulty === 'Hard' && hardRegionIds.has(region.id);
                 const stats = regionStats.get(region.id);
-                const showOutline = isSelected || isHovered || isMatched;
+                const showOutline = isSelected || isHovered || isMatched || isHardHighlight;
 
                 return (
                   <g
@@ -568,28 +604,34 @@ export function RegionMapView({
                         fill={
                           isMatched || isSelected
                             ? '#e7b14a'
-                            : isHovered
-                              ? '#49b3ad'
-                              : 'transparent'
+                            : isHardHighlight
+                              ? '#e4746b'
+                              : isHovered
+                                ? '#49b3ad'
+                                : 'transparent'
                         }
                         fillOpacity={
                           isMatched
                             ? 0.42
                             : isSelected
                               ? 0.3
-                              : isHovered
-                                ? 0.3
-                                : 0
+                              : isHardHighlight
+                                ? 0.34
+                                : isHovered
+                                  ? 0.3
+                                  : 0
                         }
                         stroke={
                           isMatched || isSelected
                             ? '#f6d586'
-                            : isHovered
-                              ? '#ffffff'
-                              : 'none'
+                            : isHardHighlight
+                              ? '#ff9d95'
+                              : isHovered
+                                ? '#ffffff'
+                                : 'none'
                         }
                         strokeWidth={showOutline ? 0.7 : 0}
-                        className={isMatched ? 'map-cell-highlight' : undefined}
+                        className={isMatched || isHardHighlight ? 'map-cell-highlight' : undefined}
                       />
                     ))}
                   </g>
@@ -824,6 +866,7 @@ export function RegionMapView({
             const stats = regionStats.get(area.id);
             const isSelected = selectedRegionId === area.id;
             const isMatched = highlightedRegionIds.has(area.id);
+            const isHardHighlight = !isFiltering && difficulty === 'Hard' && hardRegionIds.has(area.id);
             const nuzStatus = getRegionNuzlockeStatus(mapping?.encounterMaps ?? []);
             return (
               <button
@@ -835,7 +878,9 @@ export function RegionMapView({
                 className={`flex flex-col items-start gap-1 rounded-md border px-2.5 py-2 text-left transition-colors ${
                   isSelected || isMatched
                     ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)]'
-                    : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
+                    : isHardHighlight
+                      ? 'border-[var(--sg-danger)] bg-[var(--sg-danger-soft)]'
+                      : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
                 }`}
               >
                 <div className="flex w-full items-center justify-between gap-1.5">

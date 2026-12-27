@@ -391,38 +391,57 @@ export function RouteDrawer({
                     </div>
                   )}
 
-                  {/* Day / Night switcher for encounter tables */}
-                  {activeEncounter?.hasTimeVariants && (
-                    <div className="flex items-center justify-between rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-1.5">
-                      <span className="text-[11px] text-[var(--sg-muted)]">
-                        Time-based encounter table
-                      </span>
-                      <div className="inline-flex overflow-hidden rounded border border-[var(--sg-border)]">
-                        <button
-                          type="button"
-                          onClick={() => setLocalTime('Day')}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium ${
-                            localTime === 'Day'
-                              ? 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
-                              : 'text-[var(--sg-muted)]'
-                          }`}
-                        >
-                          <Sun className="h-3 w-3" /> Day
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLocalTime('Night')}
-                          className={`inline-flex items-center gap-1 border-l border-[var(--sg-border)] px-2.5 py-1 text-[11px] font-medium ${
-                            localTime === 'Night'
-                              ? 'bg-[var(--sg-info-soft)] text-[var(--sg-info)]'
-                              : 'text-[var(--sg-muted)]'
-                          }`}
-                        >
-                          <Moon className="h-3 w-3" /> Night
-                        </button>
+                  {/* Day / Night switcher only when species actually differ between Day and Night */}
+                  {(() => {
+                    if (!activeEncounter?.hasTimeVariants) return null;
+                    const dayV = activeEncounter.variants.find((v) => v.time === 'Day');
+                    const nightV = activeEncounter.variants.find((v) => v.time === 'Night');
+                    if (!dayV || !nightV) return null;
+                    const daySet = new Set(
+                      dayV.methods.flatMap((m) =>
+                        m.mons.filter((x) => x.hasSpecies && x.species !== 'SPECIES_NONE').map((x) => x.species)
+                      )
+                    );
+                    const nightSet = new Set(
+                      nightV.methods.flatMap((m) =>
+                        m.mons.filter((x) => x.hasSpecies && x.species !== 'SPECIES_NONE').map((x) => x.species)
+                      )
+                    );
+                    const differs =
+                      daySet.size !== nightSet.size || [...daySet].some((sp) => !nightSet.has(sp));
+                    if (!differs) return null;
+                    return (
+                      <div className="flex items-center justify-between rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-1.5">
+                        <span className="text-[11px] text-[var(--sg-muted)]">
+                          Day / Night species differ here
+                        </span>
+                        <div className="inline-flex overflow-hidden rounded border border-[var(--sg-border)]">
+                          <button
+                            type="button"
+                            onClick={() => setLocalTime('Day')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium ${
+                              localTime === 'Day'
+                                ? 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
+                                : 'text-[var(--sg-muted)]'
+                            }`}
+                          >
+                            <Sun className="h-3 w-3" /> Day
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLocalTime('Night')}
+                            className={`inline-flex items-center gap-1 border-l border-[var(--sg-border)] px-2.5 py-1 text-[11px] font-medium ${
+                              localTime === 'Night'
+                                ? 'bg-[var(--sg-info-soft)] text-[var(--sg-info)]'
+                                : 'text-[var(--sg-muted)]'
+                            }`}
+                          >
+                            <Moon className="h-3 w-3" /> Night
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Encounter method groups */}
                   {activeVariant?.methods.map((method) => {
