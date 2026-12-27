@@ -10,12 +10,18 @@ import {
 import { spriteUrl } from '../lib/assets';
 import {
   type AtlasCoreData,
+  loadGuidesData,
   loadSpeciesDetail,
   resolveAbility,
   resolveItem,
   resolveMove,
   resolveSpecies,
 } from '../lib/data';
+import {
+  FORM_OBTAIN_INFO,
+  type FormObtainInfo,
+  parseMegaGuideForms,
+} from '../lib/form-changes';
 import {
   STAT_LABELS,
   formatLevelRange,
@@ -29,7 +35,7 @@ import { buildHref, mapHref, pokemonHref } from '../lib/router';
 import { SPECIAL_ENCOUNTERS_BY_SPECIES } from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
 import { type SpeciesDetail, type SpeciesHeldItem } from '../lib/types';
-import { CategoryBadge, DupesBadge, PanelEmpty, PokemonSprite, TypeBadge } from './Badges';
+import { CategoryBadge, DupesBadge, ItemIcon, PanelEmpty, PokemonSprite, TypeBadge } from './Badges';
 
 type LearnsetTab = 'levelUp' | 'tmhm' | 'eggMoves' | 'tutors';
 
@@ -45,10 +51,29 @@ export function SpeciesDetailView({
 
   const species = core.speciesBySlug.get(slug) ?? null;
   const [detail, setDetail] = useState<SpeciesDetail | null>(null);
+  const [megaForms, setMegaForms] = useState<Map<string, FormObtainInfo> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [shiny, setShiny] = useState(false);
   const [learnTab, setLearnTab] = useState<LearnsetTab>('levelUp');
+
+  useEffect(() => {
+    let active = true;
+    loadGuidesData()
+      .then((guides) => {
+        if (!active) return;
+        const megaDoc = guides.find((g) => g.slug === 'megaevolutions');
+        if (megaDoc?.content) {
+          setMegaForms(parseMegaGuideForms(megaDoc.content));
+        }
+      })
+      .catch(() => {
+        // Non-fatal; static FORM_OBTAIN_INFO entries still display
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -75,6 +100,11 @@ export function SpeciesDetailView({
       active = false;
     };
   }, [species, slug]);
+
+  const formInfo = useMemo<FormObtainInfo | null>(() => {
+    if (!species) return null;
+    return FORM_OBTAIN_INFO[species.slug] ?? megaForms?.get(species.slug) ?? null;
+  }, [species, megaForms]);
 
   const forms = useMemo(() => {
     if (!species) return [];
@@ -370,6 +400,125 @@ export function SpeciesDetailView({
 
         {/* MAIN ARTICLE COLUMN */}
         <div className="order-2 flex flex-col gap-4 lg:order-1">
+          {/* How to Obtain Alternate Form / Mega Evolution */}
+          {formInfo && (() => {
+            const baseSp = formInfo.baseSlug ? core.speciesBySlug.get(formInfo.baseSlug) ?? null : null;
+            const reqItem = formInfo.itemConstant
+              ? core.itemByConstant.get(formInfo.itemConstant) ?? null
+              : formInfo.itemName
+                ? resolveItem(core, formInfo.itemName)
+                : null;
+            const reqMove = formInfo.moveName ? resolveMove(core, formInfo.moveName) : null;
+            return (
+              <section className="pokenav-panel rounded-lg border border-[var(--sg-amber)]/50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="inline-flex items-center gap-1.5 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
+                      <Sparkles className="h-3.5 w-3.5" /> How to Obtain
+                    </h2>
+                    <span className="rounded border border-[var(--sg-amber)]/45 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-amber-bright)]">
+                      {formInfo.badge}
+                    </span>
+                  </div>
+                  {baseSp && (
+                    <a
+                      href={pokemonHref(baseSp.slug)}
+                      className="inline-flex items-center gap-1.5 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[11px] font-semibold text-[var(--sg-text)] hover:border-[var(--sg-amber)] hover:text-[var(--sg-amber-bright)]"
+                    >
+                      <ArrowLeft className="h-3 w-3 text-[var(--sg-muted)]" />
+                      <PokemonSprite src={baseSp.sprite} alt={baseSp.name} size={20} />
+                      <span>{formInfo.baseLabel ?? baseSp.name}</span>
+                    </a>
+                  )}
+                </div>
+
+                <p className="mt-2 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
+                  {formInfo.method}
+                </p>
+
+                {(reqItem || reqMove || formInfo.guideSlug) && (
+                  <div className="mt-3 flex flex-col gap-2">
+                    {reqItem && (
+                      <div className="flex flex-col gap-2 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEntity({ kind: 'item', key: reqItem.constant })}
+                            className="inline-flex items-center gap-2 font-bold text-[var(--sg-amber-bright)] hover:underline"
+                          >
+                            <ItemIcon src={reqItem.itemIcon} alt={reqItem.name} size={24} />
+                            <span>{reqItem.name}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEntity({ kind: 'item', key: reqItem.constant })}
+                            className="text-[10px] font-semibold text-[var(--sg-teal)] hover:underline"
+                          >
+                            Item details →
+                          </button>
+                        </div>
+
+                        {reqItem.locations.length > 0 && (
+                          <ul className="flex flex-col gap-1 border-t border-[var(--sg-border)]/70 pt-2">
+                            {reqItem.locations.map((loc, idx) => {
+                              const mapped = core.locationMap.items.mapped[loc.map];
+                              return (
+                                <li
+                                  key={`${loc.map}-${idx}`}
+                                  className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                                >
+                                  {mapped ? (
+                                    <a
+                                      href={mapHref(mapped.regionId, null, 'items')}
+                                      className="inline-flex items-center gap-1 font-medium text-[var(--sg-teal)] hover:underline"
+                                    >
+                                      <MapPin className="h-3 w-3 shrink-0" />
+                                      <span>{loc.map}</span>
+                                    </a>
+                                  ) : (
+                                    <span className="font-medium text-[var(--sg-text)]">{loc.map}</span>
+                                  )}
+                                  {loc.source && (
+                                    <span className="text-[10px] text-[var(--sg-muted)]">
+                                      {loc.source}
+                                    </span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {reqMove && (
+                        <button
+                          type="button"
+                          onClick={() => openEntity({ kind: 'move', key: reqMove.constant })}
+                          className="inline-flex items-center gap-1.5 rounded border border-[var(--sg-teal)]/50 bg-[var(--sg-teal-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--sg-teal)] hover:border-[var(--sg-teal)]"
+                        >
+                          <span>Move: {reqMove.name}</span>
+                        </button>
+                      )}
+                      {formInfo.guideSlug && (
+                        <a
+                          href={buildHref('guides', null, {
+                            doc: formInfo.guideSlug,
+                            section: formInfo.guideSection,
+                          })}
+                          className="ml-auto text-[11px] font-semibold text-[var(--sg-teal)] hover:underline"
+                        >
+                          Guide →
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })()}
+
           {/* Base Stats */}
           <section className="pokenav-panel rounded-lg p-4">
             <div className="mb-3 flex items-center justify-between">
