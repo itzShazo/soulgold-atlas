@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Environment & local overrides
+.env
+.env.*
+!.env.example
+*.local
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+
+# Temporary sync scratch directories
+.sync-tmp*
+coverage/
