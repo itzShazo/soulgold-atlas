@@ -98,19 +98,20 @@ export function EntityDetailDrawer({ core }: { core: AtlasCoreData }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-end p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-end justify-end lg:sticky lg:top-[98px] lg:z-20 lg:block lg:w-[340px] xl:w-[370px] lg:shrink-0 lg:self-start"
+      role="region"
+      aria-label={`${effectiveMove?.name ?? ability?.name ?? item?.name ?? entityDrawer.key} details`}
     >
+      {/* Mobile backdrop only — desktop docks into free space beside already-open panels */}
       <button
         type="button"
         onClick={closeEntity}
-        className="absolute inset-0 bg-[var(--sg-backdrop)]"
+        className="absolute inset-0 bg-[var(--sg-backdrop)] lg:hidden"
         aria-label="Close detail panel"
       />
-      <aside className="pokenav-panel-elevated animate-drawer-in relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-xl sm:max-w-[440px] sm:rounded-xl">
+      <aside className="pokenav-panel animate-drawer-in relative z-10 flex max-h-[86vh] w-full flex-col overflow-hidden rounded-t-xl lg:h-[calc(100vh-114px)] lg:max-h-none lg:rounded-xl">
         {/* Header */}
-        <header className="flex items-start justify-between gap-3 border-b border-[var(--sg-border)] bg-[var(--sg-surface)] px-4 py-3">
+        <header className="flex items-start justify-between gap-3 border-b border-[var(--sg-border)] bg-[var(--sg-surface-elevated)] px-4 py-3">
           <div className="min-w-0">
             <span className="font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-teal)]">
               {entityDrawer.kind === 'machine'

@@ -189,23 +189,22 @@ export function RouteDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-end sm:items-stretch"
-      role="dialog"
-      aria-modal="true"
+      className="fixed inset-0 z-40 flex items-end justify-end lg:sticky lg:top-[98px] lg:z-20 lg:block lg:w-[390px] xl:w-[430px] lg:shrink-0 lg:self-start"
+      role="region"
       aria-label={`${region.name} details`}
     >
-      {/* Backdrop */}
+      {/* Mobile backdrop only — desktop docks side-by-side with live map */}
       <button
         type="button"
         onClick={onClose}
-        className="absolute inset-0 bg-[var(--sg-backdrop)] backdrop-blur-[1px]"
+        className="absolute inset-0 bg-[var(--sg-backdrop)] backdrop-blur-[1px] lg:hidden"
         aria-label="Close route drawer"
       />
 
-      {/* Drawer panel */}
-      <aside className="pokenav-panel-elevated animate-drawer-in relative z-10 flex h-[86vh] w-full flex-col overflow-hidden rounded-t-xl sm:h-full sm:max-w-[560px] sm:rounded-l-xl sm:rounded-tr-none">
+      {/* Panel */}
+      <aside className="pokenav-panel animate-drawer-in relative z-10 flex h-[86vh] w-full flex-col overflow-hidden rounded-t-xl lg:h-[calc(100vh-114px)] lg:rounded-xl">
         {/* Header */}
-        <header className="flex items-start justify-between gap-3 border-b border-[var(--sg-border)] bg-[var(--sg-surface)] px-4 py-3">
+        <header className="flex items-start justify-between gap-3 border-b border-[var(--sg-border)] bg-[var(--sg-surface-elevated)] px-4 py-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="truncate font-pixel text-sm uppercase tracking-wide text-[var(--sg-amber-bright)]">

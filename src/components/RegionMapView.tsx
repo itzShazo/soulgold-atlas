@@ -1,160 +1,84 @@
-import React, { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  Award,
+  Clock,
   Compass,
-  Eye,
-  EyeOff,
   MapPin,
   Moon,
   Search,
   Shield,
-  Sparkles,
   Sun,
   Swords,
   X,
 } from 'lucide-react';
 import { mapUrl } from '../lib/assets';
 import { type AtlasCoreData, resolveSpecies } from '../lib/data';
-import { formatLevelRange } from '../lib/format';
+import { formatLevelRange, formatMethodLabel } from '../lib/format';
 import { computeActiveLevelCap, useNuzlocke } from '../lib/nuzlocke';
 import { useUi } from '../lib/ui-state';
-import { type RegionDef, type SpeciesSummary, type TileCell, trainerKey } from '../lib/types';
+import { type SpeciesSummary, type TrainerEntry, trainerKey } from '../lib/types';
 import { PokemonSprite, StatusDot } from './Badges';
 
-interface RegionStats {
+interface RegionHoverData {
   encounterCount: number;
   trainerCount: number;
   defeatedCount: number;
   minLevel: number | null;
   maxLevel: number | null;
-  topSprites: Array<{ constant: string; name: string; sprite: string | null }>;
+  encounters: Array<{
+    constant: string;
+    name: string;
+    sprite: string | null;
+    minLevel: number;
+    maxLevel: number;
+    rate: number;
+    method: string;
+  }>;
+  trainers: TrainerEntry[];
   isGym: boolean;
   hasHardBoss: boolean;
+  hasDistinctTimeVariants: boolean;
   allEncounterSpecies: Set<string>;
 }
 
-/** Snap centroid labels onto an actual member cell (fixes MAPSEC_DARK_CAVE gap at 16,5). */
-function getSnappedLabelPos(region: RegionDef): { x: number; y: number } {
-  const cx = region.labelPos.x;
-  const cy = region.labelPos.y;
-  const inCell = region.cells.some(
-    (c) => cx >= c.x && cx <= c.x + 1 && cy >= c.y && cy <= c.y + 1
-  );
-  if (inCell) return { x: cx, y: cy };
-  let best: TileCell = region.cells[0] ?? { x: 0, y: 0 };
-  let bestDist = Infinity;
-  for (const c of region.cells) {
-    const dx = c.x + 0.5 - cx;
-    const dy = c.y + 0.5 - cy;
-    const d = dx * dx + dy * dy;
-    if (d < bestDist) {
-      bestDist = d;
-      best = c;
-    }
-  }
-  return { x: best.x + 0.5, y: best.y + 0.5 };
-}
-
-const SHORT_LABELS: Record<string, string> = {
-  MAPSEC_SPEAR_PILLAR: 'Spear P.',
-  MAPSEC_SNOWTOP_MOUNTAIN: 'Snowtop',
-  MAPSEC_VAJRA_PYRAMID: 'Pyramid',
-  MAPSEC_VAJRA_DESERT_WEST: 'Vajra W.',
-  MAPSEC_VAJRA_DESERT_EAST: 'Vajra E.',
-  MAPSEC_RINTO_VILLAGE: 'Rinto',
-  MAPSEC_LAKE_OF_RAGE: 'Rage Lake',
-  MAPSEC_MT_MORTAR: 'Mortar',
-  MAPSEC_ICE_PATH: 'Ice Path',
-  MAPSEC_KITAKAMI_MOUNTAIN: 'K. Mtn',
-  MAPSEC_KITAKAMI_BORDER: 'Border',
-  MAPSEC_KITAKAMI_VILLAGE: 'Kitakami',
-  MAPSEC_BATTLE_TOWER: 'B. Tower',
-  MAPSEC_BATTLE_FACTORY: 'Factory',
-  MAPSEC_INDIGO_PLATEAU: 'Indigo',
-  MAPSEC_OLIVINE_LIGHTHOUSE: 'L.House',
-  MAPSEC_NATIONAL_PARK: 'Nat. Park',
-  MAPSEC_DARK_CAVE: 'Dark C.',
-  MAPSEC_GOLDENROD_SHORE: 'G. Shore',
-  MAPSEC_RUINS_OF_ALPH: 'Alph',
-  MAPSEC_MT_SILVER: 'Mt. Silver',
-  MAPSEC_VICTORY_ROAD: 'V. Road',
-  MAPSEC_SAFARI_ZONE: 'Safari',
-  MAPSEC_SAFARI_ZONE_GATE: 'Gate',
-  MAPSEC_RAILWAY_CAVE: 'Railway',
-  MAPSEC_DREAM_GARDEN: 'Dream G.',
-  MAPSEC_TOHJO_PASS: 'Tohjo P.',
-  MAPSEC_TOHJO_FALLS: 'Tohjo F.',
-  MAPSEC_WHIRL_ISLANDS: 'Whirl',
-  MAPSEC_EMBEDDED_TOWER: 'Embed T.',
-  MAPSEC_SLOWPOKE_WELL: 'Well',
-  MAPSEC_UNION_CAVE: 'Union',
-  MAPSEC_ILEX_FOREST: 'Ilex',
-  MAPSEC_SOUTH_SEA: 'S. Sea',
-  MAPSEC_NEW_BARK_TOWN: 'New Bark',
-  MAPSEC_CHERRYGROVE_CITY: 'Cherryg.',
-};
-
-function shortMapLabel(region: RegionDef): string {
-  const custom = SHORT_LABELS[region.id];
-  if (custom) return custom;
-  const m = region.name.match(/^Route\s*(\d+)$/i);
-  if (m) return m[1]!;
-  if (region.name.endsWith(' City')) return region.name.replace(' City', '');
-  if (region.name.endsWith(' Town')) return region.name.replace(' Town', '');
-  if (region.name.length > 9) return region.name.slice(0, 8) + '…';
-  return region.name;
-}
-
-function getLabelAnchor(x: number, width: number): 'start' | 'middle' | 'end' {
-  if (x <= 1.2) return 'start';
-  if (x >= width - 1.2) return 'end';
-  return 'middle';
-}
-
-function getLabelX(x: number, tileSize: number, width: number): number {
-  if (x <= 1.2) return Math.max(0.8, (x - 0.35) * tileSize);
-  if (x >= width - 1.2) return Math.min(width * tileSize - 0.8, (x + 0.35) * tileSize);
-  return x * tileSize;
-}
-
-function statusStrokeColor(status: 'pending' | 'caught' | 'missed' | 'skipped' | 'mixed' | 'empty'): string {
-  if (status === 'caught') return '#58c28d';
-  if (status === 'missed') return '#e4746b';
-  if (status === 'skipped') return '#84a7af';
-  if (status === 'mixed') return '#e7b14a';
-  return '#74c2c0';
+function serializeMethodSignature(methods: Array<{ key: string; mons: Array<{ species: string; minLevel: number; maxLevel: number; rate: number }> }>): string {
+  return methods
+    .map(
+      (m) =>
+        `${m.key}:${m.mons.map((x) => `${x.species}@${x.minLevel}-${x.maxLevel}:${x.rate}`).join(',')}`
+    )
+    .join('|');
 }
 
 export function RegionMapView({
   core,
   selectedRegionId,
   onSelectRegion,
+  compact = false,
 }: {
   core: AtlasCoreData;
   selectedRegionId: string | null;
   onSelectRegion: (regionId: string) => void;
+  /** True when a docked RouteDrawer or EntityDetailDrawer is open beside the map */
+  compact?: boolean;
 }) {
   const { difficulty, setDifficulty, timeOfDay, setTimeOfDay } = useUi();
   const { activeRun, getRegionNuzlockeStatus, isDupeSpecies } = useNuzlocke();
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
-  const [showLabels, setShowLabels] = useState(true);
-  const [showSprites, setShowSprites] = useState(false);
-  const [showTrainers, setShowTrainers] = useState(true);
   const [highlightQuery, setHighlightQuery] = useState('');
   const [selectedSpecies, setSelectedSpecies] = useState<SpeciesSummary | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
-
-  const mapContainerRef = useRef<HTMLDivElement>(null);
 
   const levelCap = useMemo(
     () => computeActiveLevelCap(core.gymCaps, activeRun, difficulty),
     [core.gymCaps, activeRun, difficulty]
   );
 
-  // Compute per-region summary stats for tooltips, badges, and highlighting
-  const regionStats = useMemo(() => {
-    const map = new Map<string, RegionStats>();
+  // Build rich per-region preview data reacting immediately to Day/Night & Normal/Hard
+  const { regionStats, timeVariantRegionIds } = useMemo(() => {
+    const map = new Map<string, RegionHoverData>();
+    const timeVariantIds: string[] = [];
     const allRegions = [...core.mapRegions.regions, ...core.mapRegions.offMap];
 
     for (const r of allRegions) {
@@ -162,19 +86,41 @@ export function RegionMapView({
       const encMaps = mapping?.encounterMaps ?? [];
       const trLocs = mapping?.trainerLocations ?? [];
 
-      const speciesRates = new Map<string, { constant: string; name: string; sprite: string | null; maxRate: number }>();
+      const speciesRates = new Map<
+        string,
+        {
+          constant: string;
+          name: string;
+          sprite: string | null;
+          minLevel: number;
+          maxLevel: number;
+          rate: number;
+          method: string;
+        }
+      >();
       const allEncounterSpecies = new Set<string>();
       let minLevel: number | null = null;
       let maxLevel: number | null = null;
+      let hasDistinctTimeVariants = false;
 
       for (const mapKey of encMaps) {
         const enc = core.encounterByMap.get(mapKey);
         if (!enc) continue;
+
+        const dayVar = enc.variants.find((v) => v.time === 'Day');
+        const nightVar = enc.variants.find((v) => v.time === 'Night');
+        if (dayVar && nightVar) {
+          if (serializeMethodSignature(dayVar.methods) !== serializeMethodSignature(nightVar.methods)) {
+            hasDistinctTimeVariants = true;
+          }
+        }
+
         const variant =
           enc.variants.find((v) => v.time === timeOfDay) ??
-          enc.variants.find((v) => v.time === 'Day') ??
+          dayVar ??
           enc.variants[0];
         if (!variant) continue;
+
         for (const method of variant.methods) {
           for (const mon of method.mons) {
             if (!mon.hasSpecies || !mon.species || mon.species === 'SPECIES_NONE') continue;
@@ -182,26 +128,30 @@ export function RegionMapView({
             if (minLevel == null || mon.minLevel < minLevel) minLevel = mon.minLevel;
             if (maxLevel == null || mon.maxLevel > maxLevel) maxLevel = mon.maxLevel;
             const prev = speciesRates.get(mon.species);
-            if (!prev || mon.rate > prev.maxRate) {
+            if (!prev || mon.rate > prev.rate) {
               speciesRates.set(mon.species, {
                 constant: mon.species,
                 name: mon.name,
                 sprite: mon.sprite,
-                maxRate: mon.rate,
+                minLevel: mon.minLevel,
+                maxLevel: mon.maxLevel,
+                rate: mon.rate,
+                method: formatMethodLabel(method.method),
               });
             }
           }
         }
       }
 
-      const topSprites = Array.from(speciesRates.values())
-        .sort((a, b) => b.maxRate - a.maxRate)
-        .slice(0, 4)
-        .map(({ constant, name, sprite }) => ({ constant, name, sprite }));
+      if (hasDistinctTimeVariants) {
+        timeVariantIds.push(r.id);
+      }
 
-      // Filter trainers by active difficulty, falling back to Normal per base constant
+      const encounters = Array.from(speciesRates.values()).sort((a, b) => b.rate - a.rate);
+
+      // Deduplicate trainers by base constant within each sub-location, picking active difficulty
       const seenTrainerBase = new Set<string>();
-      let trainerCount = 0;
+      const trainers: TrainerEntry[] = [];
       let defeatedCount = 0;
       let isGym = false;
       let hasHardBoss = false;
@@ -223,7 +173,7 @@ export function RegionMapView({
             difficulty === 'Hard'
               ? variants.find((v) => v.difficulty === 'Hard') ?? variants[0]!
               : variants.find((v) => v.difficulty === 'Normal') ?? variants[0]!;
-          trainerCount++;
+          trainers.push(chosen);
           if (activeRun.defeatedTrainers[trainerKey(chosen.constant, chosen.difficulty)]) {
             defeatedCount++;
           }
@@ -232,18 +182,20 @@ export function RegionMapView({
 
       map.set(r.id, {
         encounterCount: allEncounterSpecies.size,
-        trainerCount,
+        trainerCount: trainers.length,
         defeatedCount,
         minLevel,
         maxLevel,
-        topSprites,
+        encounters,
+        trainers,
         isGym,
         hasHardBoss,
+        hasDistinctTimeVariants,
         allEncounterSpecies,
       });
     }
 
-    return map;
+    return { regionStats: map, timeVariantRegionIds: timeVariantIds };
   }, [core, timeOfDay, difficulty, activeRun.defeatedTrainers]);
 
   // Suggestions for Highlight Pokémon search box
@@ -260,8 +212,8 @@ export function RegionMapView({
     return results;
   }, [core.species, highlightQuery, selectedSpecies]);
 
-  // Matching regions when highlighting a Pokémon
-  const highlightedRegionIds = useMemo(() => {
+  // Matching regions when highlighting a Pokémon (tracks Day/Night availability too!)
+  const { highlightedRegionIds, speciesTimeInfo } = useMemo(() => {
     const set = new Set<string>();
     const targets: string[] = [];
 
@@ -274,21 +226,26 @@ export function RegionMapView({
       }
     }
 
-    if (targets.length === 0) return set;
+    let seenDay = false;
+    let seenNight = false;
 
     for (const c of targets) {
       const rev = core.reverseSpecies.species[c];
       if (!rev) continue;
       for (const enc of rev.encounters) {
-        if (!enc.time || enc.time === timeOfDay || !core.encounterByMap.get(enc.map)?.hasTimeVariants) {
-          set.add(enc.regionId);
-        } else {
-          // Still mark region if the user searches globally and it's only available at the other time
+        if (enc.time === 'Day') seenDay = true;
+        if (enc.time === 'Night') seenNight = true;
+        const area = core.encounterByMap.get(enc.map);
+        if (!area?.hasTimeVariants || !enc.time || enc.time === timeOfDay) {
           set.add(enc.regionId);
         }
       }
     }
-    return set;
+
+    return {
+      highlightedRegionIds: set,
+      speciesTimeInfo: { seenDay, seenNight },
+    };
   }, [selectedSpecies, highlightQuery, core, timeOfDay]);
 
   const isFiltering = Boolean(selectedSpecies || highlightQuery.trim().length >= 2);
@@ -300,22 +257,17 @@ export function RegionMapView({
   const viewW = width * tileSize; // 224
   const viewH = height * tileSize; // 120
 
-  const hoveredRegion = hoveredId ? core.regionById.get(hoveredId) ?? null : null;
-  const hoveredStats = hoveredId ? regionStats.get(hoveredId) ?? null : null;
-  const hoveredMapping = hoveredId ? core.locationMap.regions[hoveredId] ?? null : null;
-
-  const handlePointerMove = (e: React.MouseEvent<SVGElement>) => {
-    const rect = mapContainerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setPointer({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-  };
+  const previewRegionId = hoveredId;
+  const previewRegion = previewRegionId ? core.regionById.get(previewRegionId) ?? null : null;
+  const previewStats = previewRegionId ? regionStats.get(previewRegionId) ?? null : null;
+  const previewMapping = previewRegionId ? core.locationMap.regions[previewRegionId] ?? null : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-3 py-4 sm:px-5">
-      {/* Control Toolbar */}
-      <section className="pokenav-panel flex flex-wrap items-center justify-between gap-3 rounded-lg px-3.5 py-2.5">
+    <div className="flex w-full flex-col gap-3">
+      {/* Control Toolbar — Clean, focused controls only */}
+      <section className="pokenav-panel flex flex-wrap items-center justify-between gap-2.5 rounded-lg px-3.5 py-2">
         {/* Highlight Pokémon Search */}
-        <div className="relative min-w-[230px] flex-1 max-w-sm">
+        <div className="relative min-w-[210px] flex-1 max-w-sm">
           <div className="flex items-center gap-2 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2.5 py-1.5 focus-within:border-[var(--sg-amber)]">
             <Search className="h-3.5 w-3.5 shrink-0 text-[var(--sg-amber)]" />
             <input
@@ -349,7 +301,9 @@ export function RegionMapView({
           {searchFocused && speciesSuggestions.length > 0 && (
             <div className="pokenav-panel-elevated absolute left-0 right-0 top-[calc(100%+4px)] z-30 overflow-hidden rounded-md py-1">
               {speciesSuggestions.map((sp) => {
-                const count = new Set(core.reverseSpecies.species[sp.constant]?.encounters.map((e) => e.regionId) ?? []).size;
+                const count = new Set(
+                  core.reverseSpecies.species[sp.constant]?.encounters.map((e) => e.regionId) ?? []
+                ).size;
                 return (
                   <button
                     key={sp.constant}
@@ -375,7 +329,7 @@ export function RegionMapView({
           )}
         </div>
 
-        {/* Map filter pills */}
+        {/* Time, Difficulty & Level Cap */}
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Day / Night toggle */}
           <div className="inline-flex overflow-hidden rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]">
@@ -387,7 +341,7 @@ export function RegionMapView({
                   ? 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
                   : 'text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
               }`}
-              title="Show Day encounter tables"
+              title="Switch to Day encounter tables"
             >
               <Sun className="h-3 w-3" /> Day
             </button>
@@ -399,7 +353,7 @@ export function RegionMapView({
                   ? 'bg-[var(--sg-info-soft)] text-[var(--sg-info)]'
                   : 'text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
               }`}
-              title="Show Night encounter tables"
+              title="Switch to Night encounter tables"
             >
               <Moon className="h-3 w-3" /> Night
             </button>
@@ -431,41 +385,6 @@ export function RegionMapView({
             </button>
           </div>
 
-          {/* Layer toggles */}
-          <button
-            type="button"
-            onClick={() => setShowLabels((v) => !v)}
-            className={`pokenav-btn inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium ${
-              showLabels ? 'pokenav-btn-active' : ''
-            }`}
-            title="Toggle route and town labels"
-          >
-            {showLabels ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-            Labels
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowSprites((v) => !v)}
-            className={`pokenav-btn inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium ${
-              showSprites ? 'pokenav-btn-active' : ''
-            }`}
-            title="Toggle mini top-encounter Pokémon sprites on map tiles"
-          >
-            <Sparkles className="h-3 w-3" />
-            Sprites
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowTrainers((v) => !v)}
-            className={`pokenav-btn inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium ${
-              showTrainers ? 'pokenav-btn-active' : ''
-            }`}
-            title="Toggle trainer and Gym badge indicators"
-          >
-            <Swords className="h-3 w-3" />
-            Trainers
-          </button>
-
           {/* Active Level Cap badge */}
           <a
             href="#/nuzlocke"
@@ -484,19 +403,25 @@ export function RegionMapView({
       {/* Active Pokémon highlight banner */}
       {isFiltering && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--sg-amber)]/50 bg-[var(--sg-amber-soft)] px-3 py-2 text-xs">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {selectedSpecies && <PokemonSprite src={selectedSpecies.sprite} alt={selectedSpecies.name} size={28} />}
             <span className="text-[var(--sg-text)]">
               Highlighting{' '}
               <strong className="text-[var(--sg-amber-bright)]">
                 {selectedSpecies ? selectedSpecies.name : `"${highlightQuery.trim()}"`}
               </strong>{' '}
-              — found in <strong className="font-mono-data">{highlightedRegionIds.size}</strong> region
+              during <strong>{timeOfDay}</strong> — found in{' '}
+              <strong className="font-mono-data">{highlightedRegionIds.size}</strong> region
               {highlightedRegionIds.size === 1 ? '' : 's'}
             </span>
+            {highlightedRegionIds.size === 0 && (speciesTimeInfo.seenDay || speciesTimeInfo.seenNight) && (
+              <span className="rounded bg-[var(--sg-info-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--sg-info)]">
+                Switch to {speciesTimeInfo.seenNight ? 'Night' : 'Day'} to see spawns
+              </span>
+            )}
             {selectedIsDupe && (
               <span className="rounded bg-[var(--sg-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--sg-amber-bright)]">
-                Already caught in evo line (Dupes Clause)
+                Already caught in evo line
               </span>
             )}
           </div>
@@ -511,295 +436,372 @@ export function RegionMapView({
         </div>
       )}
 
-      {/* Main 28×15 PokéNav Pixel-Art Map */}
-      <section className="pokenav-bezel relative overflow-hidden rounded-xl p-1.5 sm:p-2.5">
-        <div className="mb-1.5 flex items-center justify-between px-1 text-[10px] text-[var(--sg-muted)]">
-          <div className="flex items-center gap-2">
-            <Compass className="h-3.5 w-3.5 text-[var(--sg-amber)]" />
-            <span className="font-pixel text-[10px] uppercase tracking-wider text-[#f6d586]">
-              Johto Region · PokéNav Atlas
-            </span>
-            <span className="hidden text-[#9ec0c4] sm:inline">
-              (28 × 15 grid · Click any area to inspect encounters, trainers &amp; items)
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-[10px] text-[#9ec0c4]">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#58c28d]" /> Caught
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#e4746b]" /> Missed
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#e7b14a]" /> Mixed
-            </span>
-          </div>
-        </div>
+      {/* Map + Hover Slide-in Preview (Side-by-side when no RouteDrawer is docked) */}
+      <div
+        className={`flex flex-col gap-3 ${
+          !compact ? 'lg:flex-row lg:items-start' : ''
+        }`}
+      >
+        {/* Clean 28×15 PokéNav Pixel-Art Map */}
+        <section className="pokenav-bezel relative min-w-0 flex-1 overflow-hidden rounded-xl p-1.5 sm:p-2.5">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] text-[#9ec0c4]">
+            <div className="flex items-center gap-2">
+              <Compass className="h-3.5 w-3.5 text-[var(--sg-amber)]" />
+              <span className="font-pixel text-[10px] uppercase tracking-wider text-[#f6d586]">
+                Johto Region
+              </span>
+              {compact && previewRegion && (
+                <span className="rounded bg-[#15313b] px-2 py-0.5 text-[10px] font-semibold text-[#eef5f3]">
+                  {previewRegion.name}
+                  {previewStats?.trainerCount
+                    ? ` · ${previewStats.trainerCount} trainer${previewStats.trainerCount === 1 ? '' : 's'}`
+                    : ''}
+                  {previewStats?.encounterCount ? ` · ${previewStats.encounterCount} mons` : ''}
+                </span>
+              )}
+            </div>
 
-        <div
-          ref={mapContainerRef}
-          className="map-scanlines relative w-full overflow-x-auto rounded-md bg-[#0a1b22]"
-          onMouseLeave={() => {
-            setHoveredId(null);
-            setPointer(null);
-          }}
-        >
-          <svg
-            viewBox={`0 0 ${viewW} ${viewH}`}
-            className="block h-auto w-full min-w-[680px] select-none"
-            onMouseMove={handlePointerMove}
-            role="img"
-            aria-label="Interactive Johto region map"
+            <div className="flex items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-data text-[10px] font-semibold ${
+                  timeOfDay === 'Night'
+                    ? 'bg-indigo-950/80 text-sky-200 ring-1 ring-inset ring-sky-400/40'
+                    : 'bg-amber-950/60 text-amber-200 ring-1 ring-inset ring-amber-400/40'
+                }`}
+              >
+                {timeOfDay === 'Night' ? <Moon className="h-2.5 w-2.5" /> : <Sun className="h-2.5 w-2.5" />}
+                {timeOfDay.toUpperCase()}
+              </span>
+              <span className="hidden text-[10px] text-[#9ec0c4] sm:inline">
+                Hover to preview · Click to open
+              </span>
+            </div>
+          </div>
+
+          <div
+            className="map-scanlines relative w-full overflow-x-auto rounded-md bg-[#0a1b22]"
+            onMouseLeave={() => setHoveredId(null)}
           >
-            <defs>
-              <clipPath id="johto-crop-clip">
-                <rect x="0" y="0" width={viewW} height={viewH} />
-              </clipPath>
-            </defs>
+            <svg
+              viewBox={`0 0 ${viewW} ${viewH}`}
+              className="block h-auto w-full min-w-[420px] lg:min-w-0 select-none"
+              role="img"
+              aria-label="Clean interactive Johto region map"
+            >
+              <defs>
+                <clipPath id="johto-crop-clip">
+                  <rect x="0" y="0" width={viewW} height={viewH} />
+                </clipPath>
+              </defs>
 
-            {/* Authentic in-game region map cropped directly to the 28×15 grid */}
-            <g clipPath="url(#johto-crop-clip)">
-              <image
-                href={mapUrl('fullmap_revealed.png')}
-                x={-crop.x}
-                y={-crop.y}
-                width={image.width}
-                height={image.height}
-                style={{ imageRendering: 'pixelated' }}
-              />
-            </g>
+              {/* Authentic in-game region map cropped cleanly to the 28×15 grid */}
+              <g clipPath="url(#johto-crop-clip)">
+                <image
+                  href={mapUrl('fullmap_revealed.png')}
+                  x={-crop.x}
+                  y={-crop.y}
+                  width={image.width}
+                  height={image.height}
+                  style={{ imageRendering: 'pixelated' }}
+                />
+              </g>
 
-            {/* Subtle dimming when filtering by Pokémon so matched routes pop */}
-            {isFiltering && (
+              {/* Ambient Day/Night tint so toggling Day/Night gives unmistakable feedback */}
               <rect
                 x="0"
                 y="0"
                 width={viewW}
                 height={viewH}
-                fill="#040c10"
-                fillOpacity="0.48"
+                fill={timeOfDay === 'Night' ? '#0b163b' : '#fff3c4'}
+                fillOpacity={timeOfDay === 'Night' ? 0.28 : 0.04}
                 pointerEvents="none"
+                style={{ transition: 'fill-opacity 220ms ease, fill 220ms ease' }}
               />
-            )}
 
-            {/* Clickable region tile overlays */}
-            {core.mapRegions.regions.map((region) => {
-              const isSelected = selectedRegionId === region.id;
-              const isHovered = hoveredId === region.id;
-              const isMatched = highlightedRegionIds.has(region.id);
-              const mapping = core.locationMap.regions[region.id];
-              const encMaps = mapping?.encounterMaps ?? [];
-              const nuzStatus = getRegionNuzlockeStatus(encMaps);
-              const stats = regionStats.get(region.id);
-              const labelPt = getSnappedLabelPos(region);
-              const strokeColor =
-                isMatched || isSelected
-                  ? '#f6d586'
-                  : isHovered
-                    ? '#ffffff'
-                    : statusStrokeColor(nuzStatus);
-
-              const fillColor = isMatched
-                ? '#e7b14a'
-                : isSelected
-                  ? '#e7b14a'
-                  : isHovered
-                    ? '#49b3ad'
-                    : nuzStatus === 'caught'
-                      ? '#58c28d'
-                      : nuzStatus === 'missed'
-                        ? '#e4746b'
-                        : '#0d2229';
-
-              const fillOpacity = isMatched
-                ? 0.42
-                : isSelected
-                  ? 0.34
-                  : isHovered
-                    ? 0.32
-                    : nuzStatus === 'caught' || nuzStatus === 'missed'
-                      ? 0.24
-                      : 0.08;
-
-              return (
-                <g
-                  key={region.id}
-                  data-region-id={region.id}
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHoveredId(region.id)}
-                  onClick={() => onSelectRegion(region.id)}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${region.name}${stats?.encounterCount ? `, ${stats.encounterCount} wild species` : ''}${stats?.trainerCount ? `, ${stats.trainerCount} trainers` : ''}`}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelectRegion(region.id);
-                    }
-                  }}
-                >
-                  {region.cells.map((cell) => (
-                    <rect
-                      key={`${region.id}-${cell.x}-${cell.y}`}
-                      x={cell.x * tileSize + 0.25}
-                      y={cell.y * tileSize + 0.25}
-                      width={tileSize - 0.5}
-                      height={tileSize - 0.5}
-                      rx={1}
-                      fill={fillColor}
-                      fillOpacity={fillOpacity}
-                      stroke={strokeColor}
-                      strokeWidth={isSelected || isMatched || isHovered ? 0.75 : 0.35}
-                      strokeOpacity={isSelected || isMatched || isHovered ? 0.95 : 0.55}
-                      className={isMatched ? 'map-cell-highlight' : undefined}
-                    />
-                  ))}
-
-                  {/* Optional mini encounter sprite pinned directly on the region */}
-                  {showSprites && stats?.topSprites[0]?.sprite && (
-                    <image
-                      href={`${import.meta.env.BASE_URL}${stats.topSprites[0].sprite.split('?')[0]}`}
-                      x={labelPt.x * tileSize - 5}
-                      y={labelPt.y * tileSize - 6}
-                      width={10}
-                      height={10}
-                      pointerEvents="none"
-                      style={{ imageRendering: 'pixelated' }}
-                    />
-                  )}
-
-                  {/* Gym / Trainer marker */}
-                  {showTrainers && stats && (stats.isGym || stats.trainerCount > 0) && (
-                    <g pointerEvents="none">
-                      {stats.isGym ? (
-                        <circle
-                          cx={labelPt.x * tileSize + 2.6}
-                          cy={labelPt.y * tileSize - 2.6}
-                          r={1.7}
-                          fill="#e7b14a"
-                          stroke="#0b181d"
-                          strokeWidth={0.5}
-                        />
-                      ) : (
-                        <circle
-                          cx={labelPt.x * tileSize + 2.6}
-                          cy={labelPt.y * tileSize - 2.6}
-                          r={1.25}
-                          fill={stats.defeatedCount === stats.trainerCount ? '#58c28d' : '#49b3ad'}
-                          stroke="#0b181d"
-                          strokeWidth={0.45}
-                        />
-                      )}
-                    </g>
-                  )}
-
-                  {/* Nuzlocke status dot */}
-                  {(nuzStatus === 'caught' || nuzStatus === 'missed' || nuzStatus === 'skipped' || nuzStatus === 'mixed') && (
-                    <circle
-                      cx={labelPt.x * tileSize - 2.6}
-                      cy={labelPt.y * tileSize - 2.6}
-                      r={1.35}
-                      fill={statusStrokeColor(nuzStatus)}
-                      stroke="#0b181d"
-                      strokeWidth={0.45}
-                      pointerEvents="none"
-                    />
-                  )}
-
-                  {/* Subtle route/town label */}
-                  {showLabels && (
-                    <text
-                      x={getLabelX(labelPt.x, tileSize, width)}
-                      y={labelPt.y * tileSize + (showSprites ? 4.2 : 0.9)}
-                      textAnchor={getLabelAnchor(labelPt.x, width)}
-                      fontSize={/^Route\s*\d+$/i.test(region.name) ? 3.0 : 1.75}
-                      fontWeight={700}
-                      fill={isMatched || isSelected ? '#fff2c2' : '#f4faf8'}
-                      stroke="#061217"
-                      strokeWidth={0.7}
-                      paintOrder="stroke"
-                      pointerEvents="none"
-                      style={{ fontFamily: '"IBM Plex Sans", sans-serif' }}
-                    >
-                      {shortMapLabel(region)}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </svg>
-
-          {/* Dynamic Hover Tooltip */}
-          {hoveredRegion && hoveredStats && pointer && (
-            <div
-              className="pokenav-panel-elevated pointer-events-none absolute z-20 hidden w-[235px] rounded-md p-2.5 sm:block"
-              style={{
-                left: Math.min(
-                  Math.max(pointer.x + 14, 8),
-                  (mapContainerRef.current?.clientWidth ?? 600) - 245
-                ),
-                top: Math.min(
-                  Math.max(pointer.y + 14, 8),
-                  (mapContainerRef.current?.clientHeight ?? 320) - 135
-                ),
-              }}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold leading-tight text-[var(--sg-text)] text-xs">
-                    {hoveredRegion.name}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-[var(--sg-muted)]">
-                    {hoveredMapping?.encounterMaps.length ?? 0} area{(hoveredMapping?.encounterMaps.length ?? 0) === 1 ? '' : 's'}
-                    {hoveredStats.minLevel != null && ` · ${formatLevelRange(hoveredStats.minLevel, hoveredStats.maxLevel)}`}
-                  </p>
-                </div>
-                <StatusDot status={getRegionNuzlockeStatus(hoveredMapping?.encounterMaps ?? [])} />
-              </div>
-
-              <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
-                <span className="rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 font-mono-data text-[var(--sg-teal)]">
-                  {hoveredStats.encounterCount} species
-                </span>
-                {hoveredStats.trainerCount > 0 && (
-                  <span className="rounded bg-[var(--sg-amber-soft)] px-1.5 py-0.5 font-mono-data text-[var(--sg-amber-bright)]">
-                    {hoveredStats.defeatedCount}/{hoveredStats.trainerCount} trainers
-                  </span>
-                )}
-                {hoveredStats.isGym && (
-                  <span className="rounded bg-[var(--sg-danger-soft)] px-1.5 py-0.5 font-semibold text-[var(--sg-danger)]">
-                    Gym
-                  </span>
-                )}
-              </div>
-
-              {hoveredStats.topSprites.length > 0 && (
-                <div className="mt-2 flex items-center gap-1 border-t border-[var(--sg-border)] pt-1.5">
-                  {hoveredStats.topSprites.map((s) => {
-                    const resolved = resolveSpecies(core, s.constant);
-                    return (
-                      <PokemonSprite
-                        key={s.constant}
-                        src={s.sprite ?? resolved?.sprite}
-                        alt={s.name}
-                        size={28}
-                        className="rounded bg-[var(--sg-bg-subtle)]"
-                      />
-                    );
-                  })}
-                  {hoveredStats.encounterCount > 4 && (
-                    <span className="ml-auto font-mono-data text-[10px] text-[var(--sg-muted)]">
-                      +{hoveredStats.encounterCount - 4}
-                    </span>
-                  )}
-                </div>
+              {/* Subtle dimming when filtering by Pokémon so matched routes pop */}
+              {isFiltering && (
+                <rect
+                  x="0"
+                  y="0"
+                  width={viewW}
+                  height={viewH}
+                  fill="#040c10"
+                  fillOpacity="0.45"
+                  pointerEvents="none"
+                />
               )}
-            </div>
-          )}
-        </div>
-      </section>
 
-      {/* Off-Map Dock Strip: Islands, Dungeons, Underwater & Special Areas */}
+              {/* Clean invisible hitboxes — zero labels, zero dots, zero idle clutter */}
+              {core.mapRegions.regions.map((region) => {
+                const isSelected = selectedRegionId === region.id;
+                const isHovered = hoveredId === region.id;
+                const isMatched = highlightedRegionIds.has(region.id);
+                const stats = regionStats.get(region.id);
+                const showOutline = isSelected || isHovered || isMatched;
+
+                return (
+                  <g
+                    key={region.id}
+                    data-region-id={region.id}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredId(region.id)}
+                    onFocus={() => setHoveredId(region.id)}
+                    onClick={() => onSelectRegion(region.id)}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${region.name}${stats?.encounterCount ? `, ${stats.encounterCount} wild species` : ''}${stats?.trainerCount ? `, ${stats.trainerCount} trainers` : ''}`}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectRegion(region.id);
+                      }
+                    }}
+                  >
+                    {region.cells.map((cell) => (
+                      <rect
+                        key={`${region.id}-${cell.x}-${cell.y}`}
+                        x={cell.x * tileSize}
+                        y={cell.y * tileSize}
+                        width={tileSize}
+                        height={tileSize}
+                        rx={showOutline ? 0.8 : 0}
+                        fill={
+                          isMatched || isSelected
+                            ? '#e7b14a'
+                            : isHovered
+                              ? '#49b3ad'
+                              : 'transparent'
+                        }
+                        fillOpacity={
+                          isMatched
+                            ? 0.42
+                            : isSelected
+                              ? 0.3
+                              : isHovered
+                                ? 0.3
+                                : 0
+                        }
+                        stroke={
+                          isMatched || isSelected
+                            ? '#f6d586'
+                            : isHovered
+                              ? '#ffffff'
+                              : 'none'
+                        }
+                        strokeWidth={showOutline ? 0.7 : 0}
+                        className={isMatched ? 'map-cell-highlight' : undefined}
+                      />
+                    ))}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        </section>
+
+        {/* Docked Side Hover Preview Panel (visible on desktop when no RouteDrawer is docked) */}
+        {!compact && (
+          <aside className="pokenav-panel hidden w-full shrink-0 flex-col overflow-hidden rounded-xl lg:flex lg:w-[320px] xl:w-[350px] lg:sticky lg:top-[104px] lg:max-h-[calc(100vh-124px)]">
+            {previewRegion && previewStats ? (
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <header className="border-b border-[var(--sg-border)] bg-[var(--sg-surface-elevated)] px-3.5 py-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="truncate font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
+                        {previewRegion.name}
+                      </h2>
+                      <p className="mt-0.5 text-[11px] text-[var(--sg-muted)]">
+                        {previewMapping?.encounterMaps.length ?? 0} area
+                        {(previewMapping?.encounterMaps.length ?? 0) === 1 ? '' : 's'}
+                        {previewStats.minLevel != null &&
+                          ` · ${formatLevelRange(previewStats.minLevel, previewStats.maxLevel)}`}
+                      </p>
+                    </div>
+                    <StatusDot
+                      status={getRegionNuzlockeStatus(previewMapping?.encounterMaps ?? [])}
+                    />
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                    <span className="rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 font-mono-data text-[var(--sg-teal)]">
+                      {previewStats.encounterCount} species ({timeOfDay})
+                    </span>
+                    <span className="rounded bg-[var(--sg-amber-soft)] px-1.5 py-0.5 font-mono-data text-[var(--sg-amber-bright)]">
+                      {previewStats.defeatedCount}/{previewStats.trainerCount} trainers
+                    </span>
+                    {previewStats.isGym && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-[var(--sg-danger-soft)] px-1.5 py-0.5 font-semibold text-[var(--sg-danger)]">
+                        <Award className="h-2.5 w-2.5" /> Gym
+                      </span>
+                    )}
+                    {previewStats.hasDistinctTimeVariants && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-[var(--sg-info-soft)] px-1.5 py-0.5 font-semibold text-[var(--sg-info)]">
+                        <Clock className="h-2.5 w-2.5" /> Day ≠ Night
+                      </span>
+                    )}
+                  </div>
+                </header>
+
+                <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3 text-xs">
+                  {/* Trainers preview */}
+                  <div>
+                    <h3 className="mb-1.5 flex items-center gap-1.5 font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-amber-bright)]">
+                      <Swords className="h-3 w-3" /> Trainers ({previewStats.trainerCount})
+                    </h3>
+                    {previewStats.trainers.length === 0 ? (
+                      <p className="text-[11px] text-[var(--sg-muted)]">No trainers in this area.</p>
+                    ) : (
+                      <ul className="flex flex-col gap-1.5">
+                        {previewStats.trainers.slice(0, 6).map((tr) => {
+                          const key = trainerKey(tr.constant, tr.difficulty);
+                          const defeated = Boolean(activeRun.defeatedTrainers[key]);
+                          return (
+                            <li
+                              key={key}
+                              className="flex flex-col gap-1.5 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2.5 py-2"
+                            >
+                              <div className="flex items-center gap-2">
+                                <PokemonSprite
+                                  src={tr.sprite}
+                                  alt={tr.displayName}
+                                  size={28}
+                                  className="rounded border border-[var(--sg-border)] bg-[var(--sg-surface)]"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div
+                                    className={`truncate text-xs font-semibold ${
+                                      defeated
+                                        ? 'line-through text-[var(--sg-muted)]'
+                                        : 'text-[var(--sg-text)]'
+                                    }`}
+                                  >
+                                    {tr.displayName}
+                                  </div>
+                                  <div className="font-mono-data text-[10px] text-[var(--sg-muted)]">
+                                    Avg Lv {tr.averageLevel}
+                                    {tr.difficulty === 'Hard' && (
+                                      <span className="ml-1 text-[var(--sg-danger)]">· Hard</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {tr.party.map((mon, i) => (
+                                  <span
+                                    key={`${mon.constant}-${i}`}
+                                    className="inline-flex items-center gap-0.5 rounded bg-[var(--sg-surface)] px-1 py-0.5 font-mono-data text-[9px] text-[var(--sg-text-secondary)]"
+                                    title={`${mon.displayName} Lv ${mon.level}`}
+                                  >
+                                    <PokemonSprite src={mon.sprite} alt={mon.displayName} size={18} />
+                                    {mon.level}
+                                  </span>
+                                ))}
+                              </div>
+                            </li>
+                          );
+                        })}
+                        {previewStats.trainers.length > 6 && (
+                          <li className="text-center text-[10px] text-[var(--sg-muted)]">
+                            +{previewStats.trainers.length - 6} more — click area to view all
+                          </li>
+                        )}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Encounters preview */}
+                  <div className="border-t border-[var(--sg-border)] pt-2.5">
+                    <h3 className="mb-1.5 flex items-center gap-1.5 font-pixel text-[10px] uppercase tracking-wider text-[var(--sg-teal)]">
+                      <Compass className="h-3 w-3" /> {timeOfDay} Encounters (
+                      {previewStats.encounterCount})
+                    </h3>
+                    {previewStats.encounters.length === 0 ? (
+                      <p className="text-[11px] text-[var(--sg-muted)]">No wild encounters.</p>
+                    ) : (
+                      <ul className="grid grid-cols-1 gap-1">
+                        {previewStats.encounters.slice(0, 8).map((mon) => {
+                          const resolved = resolveSpecies(core, mon.constant);
+                          return (
+                            <li
+                              key={mon.constant}
+                              className="flex items-center gap-2 rounded bg-[var(--sg-bg-subtle)] px-2 py-1"
+                            >
+                              <PokemonSprite
+                                src={mon.sprite ?? resolved?.sprite}
+                                alt={mon.name}
+                                size={24}
+                              />
+                              <span className="truncate text-[11px] font-medium text-[var(--sg-text)]">
+                                {mon.name}
+                              </span>
+                              <span className="ml-auto font-mono-data text-[10px] text-[var(--sg-muted)]">
+                                {formatLevelRange(mon.minLevel, mon.maxLevel)}
+                              </span>
+                              <span className="w-8 text-right font-mono-data text-[10px] font-semibold text-[var(--sg-amber-bright)]">
+                                {mon.rate}%
+                              </span>
+                            </li>
+                          );
+                        })}
+                        {previewStats.encounters.length > 8 && (
+                          <li className="pt-0.5 text-center text-[10px] text-[var(--sg-muted)]">
+                            +{previewStats.encounters.length - 8} more species
+                          </li>
+                        )}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+
+                <footer className="border-t border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3.5 py-2 text-center text-[10px] text-[var(--sg-muted)]">
+                  Click the map tile to pin full encounters, trainers &amp; items
+                </footer>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 p-4 text-xs">
+                <div className="flex items-center gap-2 text-[var(--sg-amber-bright)]">
+                  <Compass className="h-4 w-4" />
+                  <h2 className="font-pixel text-[11px] uppercase tracking-wider">
+                    Area Preview
+                  </h2>
+                </div>
+                <p className="leading-relaxed text-[var(--sg-muted)]">
+                  Hover over any route, city, or cave on the map to preview its{' '}
+                  <strong className="text-[var(--sg-text)]">trainers, parties, and wild encounters</strong>{' '}
+                  right here. Click a tile to dock the full route inspector alongside the map.
+                </p>
+
+                {timeVariantRegionIds.length > 0 && (
+                  <div className="mt-1 border-t border-[var(--sg-border)] pt-3">
+                    <div className="mb-1.5 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[var(--sg-info)]">
+                      <Clock className="h-3 w-3" /> Areas where Day ≠ Night
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {timeVariantRegionIds.map((rid) => {
+                        const reg = core.regionById.get(rid);
+                        if (!reg) return null;
+                        return (
+                          <button
+                            key={rid}
+                            type="button"
+                            onMouseEnter={() => setHoveredId(rid)}
+                            onMouseLeave={() => setHoveredId(null)}
+                            onClick={() => onSelectRegion(rid)}
+                            className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--sg-text-secondary)] hover:border-[var(--sg-amber)] hover:text-[var(--sg-amber-bright)]"
+                          >
+                            {reg.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {/* Off-Map Dock Strip: Islands, Caves & Special Areas */}
       <section className="pokenav-panel rounded-lg px-3.5 py-3">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -811,12 +813,12 @@ export function RegionMapView({
               ({core.mapRegions.offMap.length} off-grid)
             </span>
           </div>
-          <span className="text-[11px] text-[var(--sg-muted)]">
+          <span className="hidden text-[11px] text-[var(--sg-muted)] sm:inline">
             Areas outside the 28×15 main region map
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(145px,1fr))] gap-2">
           {core.mapRegions.offMap.map((area) => {
             const mapping = core.locationMap.regions[area.id];
             const stats = regionStats.get(area.id);
@@ -827,6 +829,8 @@ export function RegionMapView({
               <button
                 key={area.id}
                 type="button"
+                onMouseEnter={() => setHoveredId(area.id)}
+                onMouseLeave={() => setHoveredId(null)}
                 onClick={() => onSelectRegion(area.id)}
                 className={`flex flex-col items-start gap-1 rounded-md border px-2.5 py-2 text-left transition-colors ${
                   isSelected || isMatched

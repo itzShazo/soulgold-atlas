@@ -50,7 +50,7 @@ const NAV_ITEMS: ReadonlyArray<{ id: PageName; label: string; icon: React.Compon
 
 export default function App() {
   const route = useRoute();
-  const { theme, toggleTheme, difficulty, setSearchOpen } = useUi();
+  const { theme, toggleTheme, difficulty, setSearchOpen, entityDrawer } = useUi();
   const { activeRun } = useNuzlocke();
 
   const [core, setCore] = useState<AtlasCoreData | null>(null);
@@ -65,6 +65,7 @@ export default function App() {
   const selectedRegionId = route.page === 'map' ? route.query.get('region') : null;
   const selectedSubMap = route.page === 'map' ? route.query.get('sub') : null;
   const selectedTab = route.page === 'map' ? (route.query.get('tab') as 'encounters' | 'trainers' | 'items' | null) : null;
+  const hasDockedPanel = Boolean(selectedRegionId || entityDrawer);
 
   const levelCap = useMemo(() => {
     if (!core) return null;
@@ -75,7 +76,7 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-[var(--sg-bg)] text-[var(--sg-text)]">
       {/* Sticky PokéNav Header */}
       <header className="sticky top-0 z-30 border-b-2 border-[var(--sg-border-strong)] bg-[var(--sg-surface)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
+        <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           {/* Brand + Version */}
           <div className="flex items-center gap-2.5">
             <a href="#/map" className="flex items-center gap-2 group">
@@ -136,7 +137,7 @@ export default function App() {
 
         {/* Navigation Strip */}
         <nav
-          className="mx-auto flex max-w-[1440px] items-center gap-1 overflow-x-auto border-t border-[var(--sg-border)]/70 px-3 py-1 sm:px-5"
+          className="mx-auto flex max-w-[1800px] items-center gap-1 overflow-x-auto border-t border-[var(--sg-border)]/70 px-3 py-1 sm:px-5"
           aria-label="Primary navigation"
         >
           {NAV_ITEMS.map((item) => {
@@ -161,45 +162,60 @@ export default function App() {
         </nav>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1">
-        {error ? (
-          <div className="mx-auto my-12 max-w-lg rounded-lg border border-[var(--sg-danger)]/50 bg-[var(--sg-danger-soft)] p-6 text-center">
-            <h1 className="font-pixel text-sm uppercase text-[var(--sg-danger)]">
-              Failed to load Atlas data
-            </h1>
-            <p className="mt-2 text-xs text-[var(--sg-text-secondary)]">{error}</p>
-          </div>
-        ) : !core ? (
-          <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--sg-border)] border-t-[var(--sg-amber)]" />
-            <p className="font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
-              Booting PokéNav Atlas…
-            </p>
-          </div>
-        ) : (
-          <>
-            {route.page === 'map' && (
-              <RegionMapView
-                core={core}
-                selectedRegionId={selectedRegionId}
-                onSelectRegion={(regionId) => navigate('map', null, { region: regionId })}
-              />
-            )}
-            {route.page === 'pokemon' && (
-              <SpeciesDetailView core={core} slug={route.param ?? 'bulbasaur'} />
-            )}
-            {route.page === 'pokedex' && <PokedexView core={core} />}
-            {route.page === 'moves' && <MovesView core={core} />}
-            {route.page === 'abilities' && <AbilitiesView core={core} />}
-            {route.page === 'items' && <ItemsView core={core} />}
-            {route.page === 'machines' && <MachinesView core={core} />}
-            {route.page === 'trainers' && <TrainersView core={core} />}
-            {route.page === 'frontier' && <FrontierView core={core} />}
-            {route.page === 'guides' && <GuidesView />}
-            {route.page === 'nuzlocke' && <NuzlockeManagerView core={core} />}
-          </>
+      {/* Main Docked Workspace — panels slide side-by-side into free space on desktop */}
+      <main className="mx-auto flex w-full max-w-[1800px] flex-1 flex-col gap-3 px-3 py-3 lg:flex-row lg:items-start sm:px-5">
+        <div className="min-w-0 flex-1">
+          {error ? (
+            <div className="mx-auto my-12 max-w-lg rounded-lg border border-[var(--sg-danger)]/50 bg-[var(--sg-danger-soft)] p-6 text-center">
+              <h1 className="font-pixel text-sm uppercase text-[var(--sg-danger)]">
+                Failed to load Atlas data
+              </h1>
+              <p className="mt-2 text-xs text-[var(--sg-text-secondary)]">{error}</p>
+            </div>
+          ) : !core ? (
+            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--sg-border)] border-t-[var(--sg-amber)]" />
+              <p className="font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
+                Booting PokéNav Atlas…
+              </p>
+            </div>
+          ) : (
+            <>
+              {route.page === 'map' && (
+                <RegionMapView
+                  core={core}
+                  selectedRegionId={selectedRegionId}
+                  onSelectRegion={(regionId) => navigate('map', null, { region: regionId })}
+                  compact={hasDockedPanel}
+                />
+              )}
+              {route.page === 'pokemon' && (
+                <SpeciesDetailView core={core} slug={route.param ?? 'bulbasaur'} />
+              )}
+              {route.page === 'pokedex' && <PokedexView core={core} />}
+              {route.page === 'moves' && <MovesView core={core} />}
+              {route.page === 'abilities' && <AbilitiesView core={core} />}
+              {route.page === 'items' && <ItemsView core={core} />}
+              {route.page === 'machines' && <MachinesView core={core} />}
+              {route.page === 'trainers' && <TrainersView core={core} />}
+              {route.page === 'frontier' && <FrontierView core={core} />}
+              {route.page === 'guides' && <GuidesView />}
+              {route.page === 'nuzlocke' && <NuzlockeManagerView core={core} />}
+            </>
+          )}
+        </div>
+
+        {/* Docked Side Panels (no backdrop overlap on desktop) */}
+        {core && selectedRegionId && (
+          <RouteDrawer
+            core={core}
+            regionId={selectedRegionId}
+            initialSubMap={selectedSubMap}
+            initialTab={selectedTab}
+            onClose={() => navigate('map', null, undefined, true)}
+          />
         )}
+        {core && <EntityDetailDrawer core={core} />}
       </main>
 
       {/* Footer */}
@@ -216,17 +232,6 @@ export default function App() {
         ({core?.version.latestVersion ?? 'v1.2.1'}) · Local Nuzlocke saves stored in your browser
       </footer>
 
-      {/* Overlays */}
-      {core && selectedRegionId && (
-        <RouteDrawer
-          core={core}
-          regionId={selectedRegionId}
-          initialSubMap={selectedSubMap}
-          initialTab={selectedTab}
-          onClose={() => navigate('map', null, undefined, true)}
-        />
-      )}
-      {core && <EntityDetailDrawer core={core} />}
       {core && <CommandPalette core={core} />}
     </div>
   );
