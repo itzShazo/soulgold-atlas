@@ -1,20 +1,68 @@
 @import "tailwindcss";
 
-:root {
-  --sg-bg: #0b181d;
-  --sg-surface: #12262d;
-  --sg-surface-elevated: #18323b;
-  --sg-border: #254753;
-  --sg-border-strong: #34606e;
-  --sg-text: #eef5f4;
-  --sg-muted: #93b3ba;
+:root,
+html[data-theme="dark"] {
+  --sg-bg: #08151a;
+  --sg-bg-subtle: #0c1d24;
+  --sg-surface: #11262e;
+  --sg-surface-elevated: #17323c;
+  --sg-surface-hover: #1d3d49;
+  --sg-border: #254854;
+  --sg-border-strong: #376574;
+  --sg-bevel-light: rgba(164, 219, 224, 0.14);
+  --sg-bevel-dark: rgba(3, 10, 12, 0.55);
+  --sg-text: #eef5f3;
+  --sg-text-secondary: #c1d6d9;
+  --sg-muted: #84a7af;
   --sg-amber: #e7b14a;
-  --sg-amber-soft: rgba(231, 177, 74, 0.14);
-  --sg-amber-bright: #f5cf7a;
+  --sg-amber-soft: rgba(231, 177, 74, 0.16);
+  --sg-amber-bright: #f6d586;
   --sg-teal: #49b3ad;
-  --sg-teal-soft: rgba(73, 179, 173, 0.15);
+  --sg-teal-soft: rgba(73, 179, 173, 0.16);
+  --sg-success: #58c28d;
+  --sg-success-soft: rgba(88, 194, 141, 0.16);
+  --sg-warn: #e9a34e;
+  --sg-warn-soft: rgba(233, 163, 78, 0.16);
   --sg-danger: #e4746b;
+  --sg-danger-soft: rgba(228, 116, 107, 0.16);
+  --sg-info: #6cb6e2;
+  --sg-info-soft: rgba(108, 182, 226, 0.16);
+  --sg-map-bezel: #061014;
+  --sg-backdrop: rgba(4, 12, 16, 0.72);
+  --sg-shadow: 0 12px 32px rgba(2, 9, 12, 0.48);
   color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --sg-bg: #eee8d7;
+  --sg-bg-subtle: #e5dec9;
+  --sg-surface: #f9f5ea;
+  --sg-surface-elevated: #fffdf7;
+  --sg-surface-hover: #efe8d6;
+  --sg-border: #c9bf9f;
+  --sg-border-strong: #9c9273;
+  --sg-bevel-light: rgba(255, 255, 255, 0.8);
+  --sg-bevel-dark: rgba(65, 58, 38, 0.16);
+  --sg-text: #162a31;
+  --sg-text-secondary: #2d464f;
+  --sg-muted: #5b7279;
+  --sg-amber: #b87c14;
+  --sg-amber-soft: rgba(184, 124, 20, 0.14);
+  --sg-amber-bright: #956108;
+  --sg-teal: #1d7578;
+  --sg-teal-soft: rgba(29, 117, 120, 0.12);
+  --sg-success: #248255;
+  --sg-success-soft: rgba(36, 130, 85, 0.14);
+  --sg-warn: #b86a18;
+  --sg-warn-soft: rgba(184, 106, 24, 0.14);
+  --sg-danger: #c1443c;
+  --sg-danger-soft: rgba(193, 68, 60, 0.13);
+  --sg-info: #226b9a;
+  --sg-info-soft: rgba(34, 107, 154, 0.12);
+  --sg-map-bezel: #22353b;
+  --sg-backdrop: rgba(18, 30, 34, 0.5);
+  --sg-shadow: 0 12px 28px rgba(38, 34, 22, 0.18);
+  color-scheme: light;
 }
 
 @layer base {
@@ -25,15 +73,34 @@
     min-height: 100%;
     background-color: var(--sg-bg);
     color: var(--sg-text);
-    font-family:
-      ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-      Roboto, sans-serif;
+    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
   * {
     box-sizing: border-box;
   }
+
+  a {
+    color: inherit;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}
+
+.font-pixel {
+  font-family: "Silkscreen", ui-monospace, "Cascadia Mono", monospace;
+  letter-spacing: 0.02em;
+}
+
+.font-mono-data {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .pixelated {
@@ -44,4 +111,134 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Cozy retro PokéNav frame bevel */
+.pokenav-panel {
+  background-color: var(--sg-surface);
+  border: 2px solid var(--sg-border);
+  box-shadow:
+    inset 0 1px 0 var(--sg-bevel-light),
+    inset 0 -2px 0 var(--sg-bevel-dark),
+    0 2px 0 var(--sg-bevel-dark);
+}
+
+.pokenav-panel-elevated {
+  background-color: var(--sg-surface-elevated);
+  border: 2px solid var(--sg-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--sg-bevel-light),
+    inset 0 -2px 0 var(--sg-bevel-dark),
+    var(--sg-shadow);
+}
+
+.pokenav-bezel {
+  background-color: var(--sg-map-bezel);
+  border: 3px solid var(--sg-border-strong);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.55),
+    0 3px 0 var(--sg-bevel-dark);
+}
+
+.pokenav-btn {
+  border: 1.5px solid var(--sg-border);
+  background-color: var(--sg-surface-elevated);
+  color: var(--sg-text);
+  box-shadow: inset 0 1px 0 var(--sg-bevel-light), 0 1px 0 var(--sg-bevel-dark);
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease;
+}
+
+.pokenav-btn:hover {
+  background-color: var(--sg-surface-hover);
+  border-color: var(--sg-border-strong);
+}
+
+.pokenav-btn:active {
+  transform: translateY(1px);
+}
+
+.pokenav-btn-active {
+  border-color: var(--sg-amber);
+  background-color: var(--sg-amber-soft);
+  color: var(--sg-amber-bright);
+}
+
+/* Subtle CRT / handheld screen grain inside map frame only */
+.map-scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  border-radius: inherit;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-drawer-in {
+  animation: drawer-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-sheet-in {
+  animation: sheet-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes pulse-highlight {
+  0%, 100% {
+    fill-opacity: 0.34;
+    stroke-opacity: 0.95;
+  }
+  50% {
+    fill-opacity: 0.56;
+    stroke-opacity: 1;
+  }
+}
+
+.map-cell-highlight {
+  animation: pulse-highlight 1.6s ease-in-out infinite;
+}
+
+/* Slim retro scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--sg-bg-subtle);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--sg-border-strong);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sg-amber);
 }

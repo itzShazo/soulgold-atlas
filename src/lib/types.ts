@@ -329,3 +329,190 @@ export interface TrainerEntry {
   locations: string[];
   party: TrainerPartyMon[];
 }
+
+/* -------------------------------------------------------------------------- */
+/* Moves, abilities, items, machines, species-details, frontier, guides       */
+/* -------------------------------------------------------------------------- */
+
+export interface MoveData {
+  id: number;
+  constant: string;
+  name: string;
+  power: number;
+  accuracy: number;
+  pp: number;
+  priority: number;
+  type: string;
+  category: string;
+  description: string;
+  abilityBoosts?: string[];
+  slug: string;
+}
+
+export interface AbilityUsageCounts {
+  base: number;
+  innate: number;
+}
+
+export interface AbilityData {
+  constant: string;
+  name: string;
+  description: string;
+  slug: string;
+  usageCounts?: AbilityUsageCounts;
+}
+
+export interface AbilityUsageEntry {
+  base: string[];
+  innate: string[];
+}
+
+export interface LocationSourceRef {
+  map: string;
+  source: string;
+}
+
+export interface ItemData {
+  id: number;
+  constant: string;
+  name: string;
+  description: string;
+  pocket: string;
+  sortType?: string;
+  itemIcon: string | null;
+  itemIcons?: string[];
+  locations: LocationSourceRef[];
+  location: string;
+  slug: string;
+}
+
+export interface MachineData {
+  kind: 'TM' | 'HM' | string;
+  number: number;
+  item: string;
+  move: string;
+  label: string;
+  name: string;
+  description: string;
+  moveName: string;
+  type: string;
+  category: string;
+  power: number;
+  accuracy: number;
+  pp: number;
+  locations: LocationSourceRef[];
+  location: string;
+  slug: string;
+  moveSlug: string;
+}
+
+export interface SpeciesEvolution {
+  method: string;
+  param: string;
+  target: string;
+  conditions?: unknown[];
+  label: string;
+  itemName?: string;
+}
+
+export interface SpeciesLevelUpMove {
+  level: number;
+  move: string;
+}
+
+export interface SpeciesLocationEntry {
+  map: string;
+  name: string;
+  time: string;
+  method: string;
+  minLevel: number | null;
+  maxLevel: number | null;
+  rate: number | null;
+}
+
+export interface SpeciesHeldItem {
+  slot?: string;
+  item?: string;
+  itemName?: string;
+  name?: string;
+  chance?: number;
+  rate?: number;
+}
+
+export interface SpeciesAcquisitionPath {
+  label?: string;
+  method?: string;
+  location?: string;
+  map?: string;
+  details?: string;
+  description?: string;
+}
+
+export interface SpeciesDetail {
+  evYield: Partial<SpeciesStats>;
+  eggGroups: string[];
+  heldItems: Array<string | SpeciesHeldItem>;
+  evolutions: SpeciesEvolution[];
+  levelUp: SpeciesLevelUpMove[];
+  tmhm: string[];
+  eggMoves: string[];
+  tutors: string[];
+  locations: SpeciesLocationEntry[];
+  acquisitionPaths: Array<string | SpeciesAcquisitionPath>;
+  shinySprite: string | null;
+}
+
+export interface SpeciesMeta {
+  dedicatedTutors: Record<string, string>;
+  megaEvolutions: Record<string, unknown>;
+  speciesEvolutions: Record<string, SpeciesEvolution[]>;
+}
+
+export interface MoveLearnersData {
+  levelUp?: string[];
+  tmhm?: string[];
+  eggMoves?: string[];
+  tutors?: string[];
+}
+
+export type FrontierSetTuple = [
+  setId: string,
+  speciesConstant: string,
+  itemConstant: string,
+  abilityConstant: string,
+  nature: string,
+  moves: string[],
+  evs: number[],
+  ivs: number[],
+];
+
+export interface FrontierItemInfo {
+  name: string;
+  description: string;
+  icon: string | null;
+}
+
+export interface FrontierSpeciesInfo {
+  name: string;
+  sprite: string | null;
+  link: string;
+  baseSpeed: number;
+}
+
+export interface FrontierData {
+  items: Record<string, FrontierItemInfo>;
+  species: Record<string, FrontierSpeciesInfo>;
+  sets: FrontierSetTuple[];
+  source?: { files?: string[] };
+}
+
+export interface GuideEntry {
+  slug: string;
+  title: string;
+  category: string;
+  order: number;
+  source?: string;
+  summary?: string;
+  content: string;
+}
+

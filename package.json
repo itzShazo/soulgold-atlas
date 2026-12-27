@@ -12,6 +12,7 @@
     "verify-data": "node scripts/verify-data.mjs"
   },
   "dependencies": {
+    "lucide-react": "^1.96.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
