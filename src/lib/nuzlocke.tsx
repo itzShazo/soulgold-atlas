@@ -66,22 +66,79 @@ function defaultState(): NuzlockeStoreState {
   };
 }
 
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const VALID_ENCOUNTER_STATUSES = new Set<EncounterStatus>(['pending', 'caught', 'missed', 'skipped']);
+const VALID_LIFE_STATUSES = new Set<MonLifeStatus>(['alive', 'boxed', 'dead']);
+const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+
+function isSafeRecordKey(key: string): boolean {
+  return key.length > 0 && key.length <= 160 && !DANGEROUS_KEYS.has(key);
+}
+
+function sanitizeBooleanMap(raw: unknown): Record<string, boolean> {
+  const out: Record<string, boolean> = Object.create(null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (isSafeRecordKey(k) && v === true) {
+      out[k] = true;
+    }
+  }
+  return out;
+}
+
+function sanitizeEncounters(raw: unknown): Record<string, RouteEncounterRecord> {
+  const out: Record<string, RouteEncounterRecord> = Object.create(null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isSafeRecordKey(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const rec = v as Record<string, unknown>;
+    const status =
+      typeof rec.status === 'string' && VALID_ENCOUNTER_STATUSES.has(rec.status as EncounterStatus)
+        ? (rec.status as EncounterStatus)
+        : 'pending';
+    const clean: RouteEncounterRecord = {
+      status,
+      updatedAt:
+        typeof rec.updatedAt === 'string' ? rec.updatedAt.slice(0, 64) : new Date().toISOString(),
+    };
+    if (typeof rec.speciesConstant === 'string' && rec.speciesConstant.length <= 100) {
+      clean.speciesConstant = rec.speciesConstant;
+    }
+    if (typeof rec.nickname === 'string') {
+      clean.nickname = rec.nickname.slice(0, 64);
+    }
+    if (typeof rec.lifeStatus === 'string' && VALID_LIFE_STATUSES.has(rec.lifeStatus as MonLifeStatus)) {
+      clean.lifeStatus = rec.lifeStatus as MonLifeStatus;
+    }
+    if (typeof rec.notes === 'string') {
+      clean.notes = rec.notes.slice(0, 500);
+    }
+    out[k] = clean;
+  }
+  return out;
+}
+
 function sanitizeRun(raw: unknown): RunProfile | null {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Partial<RunProfile>;
-  if (typeof r.id !== 'string' || typeof r.name !== 'string') return null;
+  if (typeof r.id !== 'string' || !isSafeRecordKey(r.id) || typeof r.name !== 'string') return null;
   return {
     id: r.id,
-    name: r.name.trim() || 'Run',
+    name: r.name.trim().slice(0, 80) || 'Run',
     rules: { dupesClause: r.rules?.dupesClause !== false },
-    createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
-    encounters: r.encounters && typeof r.encounters === 'object' ? r.encounters : {},
-    defeatedTrainers:
-      r.defeatedTrainers && typeof r.defeatedTrainers === 'object' ? r.defeatedTrainers : {},
+    createdAt: typeof r.createdAt === 'string' ? r.createdAt.slice(0, 64) : new Date().toISOString(),
+    encounters: sanitizeEncounters(r.encounters),
+    defeatedTrainers: sanitizeBooleanMap(r.defeatedTrainers),
     badgesEarned: Array.isArray(r.badgesEarned)
-      ? Array.from(new Set(r.badgesEarned.filter((n): n is number => typeof n === 'number' && n >= 1 && n <= 8))).sort((a, b) => a - b)
+      ? Array.from(
+          new Set(
+            r.badgesEarned.filter(
+              (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 8
+            )
+          )
+        ).sort((a, b) => a - b)
       : [],
-    caughtSpecies: r.caughtSpecies && typeof r.caughtSpecies === 'object' ? r.caughtSpecies : {},
+    caughtSpecies: sanitizeBooleanMap(r.caughtSpecies),
   };
 }
 
@@ -291,15 +348,22 @@ export function NuzlockeProvider({ children }: { children: React.ReactNode }) {
 
   const importJson = useCallback((jsonText: string) => {
     try {
-      const parsed = JSON.parse(jsonText) as Partial<NuzlockeStoreState>;
-      const runs = Array.isArray(parsed.runs)
-        ? parsed.runs.map(sanitizeRun).filter((x): x is RunProfile => x !== null)
+      if (typeof jsonText !== 'string' || jsonText.length > MAX_IMPORT_BYTES) {
+        return { ok: false as const, error: 'Backup file exceeds the 2 MB safety limit.' };
+      }
+      const parsed = JSON.parse(jsonText) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { ok: false as const, error: 'Invalid backup JSON format.' };
+      }
+      const obj = parsed as Partial<NuzlockeStoreState>;
+      const runs = Array.isArray(obj.runs)
+        ? obj.runs.slice(0, 50).map(sanitizeRun).filter((x): x is RunProfile => x !== null)
         : [];
       if (runs.length === 0) {
         return { ok: false as const, error: 'No valid run profiles found in backup JSON.' };
       }
-      const activeRunId = runs.some((r) => r.id === parsed.activeRunId)
-        ? (parsed.activeRunId as string)
+      const activeRunId = runs.some((r) => r.id === obj.activeRunId)
+        ? (obj.activeRunId as string)
         : runs[0]!.id;
       setState({ schemaVersion: 1, activeRunId, runs });
       return { ok: true as const, count: runs.length };

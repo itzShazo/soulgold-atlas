@@ -1287,12 +1287,22 @@ export function GuidesView() {
                       }
                     }
 
+                    const isSafeExternal = Boolean(
+                      href && /^https?:\/\//i.test(href)
+                    );
+                    const isSafeHref = Boolean(
+                      href &&
+                        (isSafeExternal ||
+                          href.startsWith('#') ||
+                          href.startsWith('/'))
+                    );
+
                     return (
                       <a
-                        href={href}
+                        href={isSafeHref ? href : undefined}
                         className="text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
-                        target={href?.startsWith('http') ? '_blank' : undefined}
-                        rel={href?.startsWith('http') ? 'noreferrer' : undefined}
+                        target={isSafeExternal ? '_blank' : undefined}
+                        rel={isSafeExternal ? 'noopener noreferrer' : undefined}
                         {...props}
                       >
                         {children}
@@ -1318,6 +1328,11 @@ export function GuidesView() {
                       src && !src.startsWith('http') && src.includes('images/')
                         ? `https://eemeliri.github.io/soulgold/guides/${src.replace(/^\.?\//, '')}`
                         : src;
+                    const isSafeImg = Boolean(
+                      resolved &&
+                        (/^https?:\/\//i.test(resolved) || resolved.startsWith('/'))
+                    );
+                    if (!isSafeImg) return null;
                     return (
                       <img
                         src={resolved}

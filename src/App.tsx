@@ -215,7 +215,7 @@ export default function App() {
         <a
           href="https://github.com/Eemeliri/soulgold"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="font-semibold text-[var(--sg-teal)] hover:underline"
         >
           eemeliri/soulgold
