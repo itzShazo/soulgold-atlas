@@ -1046,21 +1046,27 @@ function PartyMonRow({
             )}
             {mon.innates
               .filter((inn) => inn && inn !== 'ABILITY_NONE')
-              .map((inn) => {
+              .map((inn, idx) => {
                 const resolved = resolveAbility(core, inn);
                 const label = resolved?.name ?? prettifyConstant(inn, 'ABILITY_');
+                const unlockLv = [75, 85, 95][idx];
                 return (
                   <button
-                    key={inn}
+                    key={`${inn}-${idx}`}
                     type="button"
                     onClick={() => {
                       if (resolved) onOpenEntity({ kind: 'ability', key: resolved.constant });
                     }}
                     className="inline-flex items-center gap-0.5 rounded border border-[var(--sg-amber)]/35 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[var(--sg-amber-bright)] hover:border-[var(--sg-amber)]"
-                    title="Innate ability"
+                    title={unlockLv ? `Innate ability (Lv ${unlockLv})` : 'Innate ability'}
                   >
                     <Sparkles className="h-2.5 w-2.5" />
-                    {label}
+                    <span>{label}</span>
+                    {unlockLv && (
+                      <span className="ml-0.5 font-mono-data text-[8px] text-[var(--sg-muted)]">
+                        {unlockLv}
+                      </span>
+                    )}
                   </button>
                 );
               })}

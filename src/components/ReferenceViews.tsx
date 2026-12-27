@@ -400,11 +400,17 @@ export function AbilitiesView({ core }: { core: AtlasCoreData }) {
               <span className="text-sm font-bold text-[var(--sg-text)]">{ab.name}</span>
               {ab.usageCounts && (
                 <div className="flex gap-1 font-mono-data text-[10px]">
-                  <span className="rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 text-[var(--sg-teal)]">
+                  <span
+                    className="rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 text-[var(--sg-teal)]"
+                    title="Regular / Hidden Pokémon"
+                  >
                     {ab.usageCounts.base}
                   </span>
                   {ab.usageCounts.innate > 0 && (
-                    <span className="inline-flex items-center gap-0.5 rounded bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[var(--sg-amber-bright)]">
+                    <span
+                      className="inline-flex items-center gap-0.5 rounded bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[var(--sg-amber-bright)]"
+                      title="Innate Pokémon (Lv 75 / 85 / 95)"
+                    >
                       <Sparkles className="h-2.5 w-2.5" />
                       {ab.usageCounts.innate}
                     </span>

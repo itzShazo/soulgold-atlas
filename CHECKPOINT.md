@@ -1,7 +1,7 @@
 # Soulgold Atlas — CHECKPOINT
 
-**Last updated:** `2026-12-27T11:00:45Z`
-**Status:** **Nuzlocke Evolution Controls & Area Preview Boss Battles Rename COMPLETE, QA-VERIFIED & PUSHED**
+**Last updated:** `2026-12-27T11:13:50Z`
+**Status:** **Ability Pokémon List Fix & Innate Lv 75/85/95 Unlock Labels COMPLETE, QA-VERIFIED & PUSHED**
 
 ## Repository Details
 - **Repo root:** `.` (`soulgold-atlas`)
@@ -19,11 +19,11 @@
 7. **Copy Cleanup, 9-Starter Picker & Static/Special Pokémon Map Search** (`bfa8f51`) — minimal UI copy, all 9 starters from `src/ui_birch_case.c`, `SPECIAL_ENCOUNTERS_BY_SPECIES` reverse index, Route 50 Battle Café entries (67 total), static/special map highlighting & species back-links.
 8. **Upgraded Idle Area Preview Sidebar** (`34efe41`) — live snapshot header, Boss Battles (`Final Rival · Mt. Silver`), filterable Special Encounters (`Featured`/`Legend`/`Mythic`/`Gifts`), Day ≠ Night & Hard-Mode Boss Areas, zero-flicker `sidebarHoveredId` highlights.
 9. **Security Hardening Audit** (`05bffef`, `0302640`, `5123e46`, `7891eac`, `820c513`) — removed local path from `CHECKPOINT.md`, `0` `npm audit` vulnerabilities, `rel="noopener noreferrer"`, markdown URL protocol validation, strict `sanitizeRun`/`importJson`, externalized `theme-init.js` + strict CSP (`script-src 'self'`) + `no-referrer`, least-privilege `deploy.yml` permissions.
-10. **Nuzlocke Evolution Controls & Boss Battles Rename** (this commit):
-    - Added `EvolutionControls` in `src/components/NuzlockeManagerView.tsx` using cached `loadSpeciesDetail()` evolutions: single-target 1-click `Evolve → Name` and expandable `Evolve (N)` menu for branching evolutions (e.g. Quilava → Typhlosion / Hisuian Typhlosion, Eevee).
-    - Wired into both the Starter strip (displays evolved form + `EVOLVED` badge) and every `Alive`/`Boxed` Team & Box card; hidden on `Dead` Pokémon. Preserves nickname, lifeStatus, route slot, and keeps previous evolution(s) marked caught in Oak's Dex while marking the new stage caught.
-    - Renamed `Notable Battles` to `Boss Battles` in `src/components/RegionMapView.tsx`.
-    - Verified `npm run typecheck`, `npm run build` (`175.47 kB` gzip JS), and browser QA (`Cyndaquil` → `Quilava` → `Typhlosion`, `dead` hides evolve button, `BOSS BATTLES` heading).
+10. **Nuzlocke Evolution Controls & Boss Battles Rename** (`f0b2d98`) — `EvolutionControls` on Starter + Alive/Boxed cards (single + branching evolutions, hidden on Dead, Oak's Dex updated) and `Boss Battles` heading.
+11. **Ability Pokémon List Fix & Innate Unlock Levels (75 / 85 / 95)** (this commit):
+    - Fixed `AbilityUsageEntry` schema mismatch in `src/lib/types.ts` and `src/components/EntityDetailDrawer.tsx`: `ability-usage.json` entries are `{ species, name, dex, sprite }` objects (not strings), which previously made `resolveSpecies()` return `null` and show blank lists when clicking any ability. Removed `slice(0, 120)` limit and added `Lv 75 / 85 / 95` label + empty state.
+    - Added explicit `Lv 75`, `Lv 85`, `Lv 95` badges/tooltips for innate slots on `src/components/SpeciesDetailView.tsx`, `src/components/RouteDrawer.tsx` (trainer cards), and `src/components/ReferenceViews.tsx` (`AbilitiesView` count badge tooltips).
+    - Verified `npm run typecheck`, `npm run build` (`175.72 kB` gzip JS), and browser QA (`Overgrow` → `REGULAR / HIDDEN (28)` + `INNATE (1)` `Vileplume`, `Venusaur` → `Seed Sower Lv 75` / `Leaf Guard Lv 85` / `Channel Earth Lv 95`, trainer cards `75`/`85`/`95`).
 
 ## Next Step / User Action
 - Switch GitHub Pages **Source** from `Deploy from a branch` to **`GitHub Actions`** at `https://github.com/itzShazo/soulgold-atlas/settings/pages` and run **Deploy to GitHub Pages** once to publish `https://itzshazo.github.io/soulgold-atlas/`.

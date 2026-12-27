@@ -362,9 +362,16 @@ export interface AbilityData {
   usageCounts?: AbilityUsageCounts;
 }
 
+export interface AbilityUsageSpeciesRef {
+  species: string;
+  name: string;
+  dex: number;
+  sprite: string | null;
+}
+
 export interface AbilityUsageEntry {
-  base: string[];
-  innate: string[];
+  base: AbilityUsageSpeciesRef[];
+  innate: AbilityUsageSpeciesRef[];
 }
 
 export interface LocationSourceRef {

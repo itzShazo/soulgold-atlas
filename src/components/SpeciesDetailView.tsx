@@ -296,16 +296,23 @@ export function SpeciesDetailView({
                     <Sparkles className="h-3 w-3" /> Soul Gold Innates
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    {species.innates.map((abConst) => {
+                    {species.innates.map((abConst, idx) => {
                       const ab = resolveAbility(core, abConst);
+                      const unlockLv = [75, 85, 95][idx];
                       return (
                         <button
-                          key={`inn-${abConst}`}
+                          key={`inn-${abConst}-${idx}`}
                           type="button"
                           onClick={() => openEntity({ kind: 'ability', key: abConst })}
-                          className="rounded border border-[var(--sg-amber)]/35 bg-[var(--sg-amber-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--sg-amber-bright)] hover:border-[var(--sg-amber)]"
+                          title={unlockLv ? `Unlocks at Lv ${unlockLv}` : 'Innate ability'}
+                          className="inline-flex items-center gap-1.5 rounded border border-[var(--sg-amber)]/35 bg-[var(--sg-amber-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--sg-amber-bright)] hover:border-[var(--sg-amber)]"
                         >
-                          {ab?.name ?? prettifyConstant(abConst, 'ABILITY_')}
+                          <span>{ab?.name ?? prettifyConstant(abConst, 'ABILITY_')}</span>
+                          {unlockLv && (
+                            <span className="rounded bg-[var(--sg-surface)]/80 px-1 py-0 font-mono-data text-[9px] text-[var(--sg-muted)]">
+                              Lv {unlockLv}
+                            </span>
+                          )}
                         </button>
                       );
                     })}

@@ -310,18 +310,18 @@ export function EntityDetailDrawer({ core }: { core: AtlasCoreData }) {
                   <h4 className="mb-1.5 font-pixel text-[10px] uppercase text-[var(--sg-teal)]">
                     Regular / Hidden ({abilityUsage.base.length})
                   </h4>
-                  <div className="grid max-h-[210px] grid-cols-2 gap-1 overflow-y-auto">
-                    {abilityUsage.base.slice(0, 120).map((spConst) => {
-                      const sp = resolveSpecies(core, spConst);
+                  <div className="grid max-h-[240px] grid-cols-2 gap-1 overflow-y-auto">
+                    {abilityUsage.base.map((entry) => {
+                      const sp = resolveSpecies(core, entry.species);
                       if (!sp) return null;
                       return (
                         <a
-                          key={spConst}
+                          key={entry.species}
                           href={pokemonHref(sp.slug)}
                           onClick={closeEntity}
                           className="flex items-center gap-1.5 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-1.5 py-1 hover:border-[var(--sg-teal)]"
                         >
-                          <PokemonSprite src={sp.sprite} alt={sp.name} size={24} />
+                          <PokemonSprite src={entry.sprite ?? sp.sprite} alt={sp.name} size={24} />
                           <span className="truncate text-[11px]">{sp.name}</span>
                         </a>
                       );
@@ -332,21 +332,26 @@ export function EntityDetailDrawer({ core }: { core: AtlasCoreData }) {
 
               {abilityUsage && abilityUsage.innate.length > 0 && (
                 <div>
-                  <h4 className="mb-1.5 inline-flex items-center gap-1 font-pixel text-[10px] uppercase text-[var(--sg-amber-bright)]">
-                    <Sparkles className="h-3 w-3" /> Innate ({abilityUsage.innate.length})
-                  </h4>
-                  <div className="grid max-h-[210px] grid-cols-2 gap-1 overflow-y-auto">
-                    {abilityUsage.innate.slice(0, 120).map((spConst) => {
-                      const sp = resolveSpecies(core, spConst);
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <h4 className="inline-flex items-center gap-1 font-pixel text-[10px] uppercase text-[var(--sg-amber-bright)]">
+                      <Sparkles className="h-3 w-3" /> Innate ({abilityUsage.innate.length})
+                    </h4>
+                    <span className="font-mono-data text-[9px] text-[var(--sg-muted)]">
+                      Lv 75 / 85 / 95
+                    </span>
+                  </div>
+                  <div className="grid max-h-[240px] grid-cols-2 gap-1 overflow-y-auto">
+                    {abilityUsage.innate.map((entry) => {
+                      const sp = resolveSpecies(core, entry.species);
                       if (!sp) return null;
                       return (
                         <a
-                          key={spConst}
+                          key={entry.species}
                           href={pokemonHref(sp.slug)}
                           onClick={closeEntity}
                           className="flex items-center gap-1.5 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-1.5 py-1 hover:border-[var(--sg-amber)]"
                         >
-                          <PokemonSprite src={sp.sprite} alt={sp.name} size={24} />
+                          <PokemonSprite src={entry.sprite ?? sp.sprite} alt={sp.name} size={24} />
                           <span className="truncate text-[11px]">{sp.name}</span>
                         </a>
                       );
@@ -354,6 +359,13 @@ export function EntityDetailDrawer({ core }: { core: AtlasCoreData }) {
                   </div>
                 </div>
               )}
+
+              {!loadingExtra &&
+                abilityUsage &&
+                abilityUsage.base.length === 0 &&
+                abilityUsage.innate.length === 0 && (
+                  <p className="text-[var(--sg-muted)]">No Pokémon recorded with this ability.</p>
+                )}
             </div>
           )}
 
