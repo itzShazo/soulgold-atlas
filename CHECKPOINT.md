@@ -1,21 +1,25 @@
 # Soulgold Atlas — CHECKPOINT
 
-**Last updated:** `2026-12-27T09:11:00Z`
-**Status:** **Phase 0 COMPLETE (pushed `0b5ac29`) | Phase 1 Step 3 COMPLETE (Badges + Interactive 28×15 Region Map + Off-Map Dock)**
+**Last updated:** `2026-12-27T09:12:00Z`
+**Status:** **Phase 0 COMPLETE (pushed `0b5ac29`) | Phase 1 Step 4 COMPLETE (Route Drawer)**
 
 ## Completed Milestones
 1. **Phase 0** (`528ca30`, `1d43e59`, `8bae7bd`, `0b5ac29`) — scaffold, sync pipeline, verifier, 4,440 verified `public/` assets (`10.12 MiB`), pushed to `origin/main`.
-2. **Phase 1 — Core Foundation** (`759895a`) — `index.html`, `src/index.css`, extended `src/lib/types.ts`, `src/lib/format.ts`, `src/lib/router.ts`, `src/lib/data.ts`, `src/lib/ui-state.tsx`, `src/lib/nuzlocke.tsx`.
-3. **Phase 1 — Badges & Interactive Region Map** (this commit):
-   - Created `src/components/Badges.tsx` (TypeBadge, CategoryBadge, PokemonSprite, ItemIcon, StatusDot, DupesBadge, PanelEmpty)
-   - Created `src/components/RegionMapView.tsx` (28×15 `fullmap_revealed.png` pixel-art SVG with cropped viewBox `224×120`, exact cell hitboxes, snapped `MAPSEC_DARK_CAVE` label, Highlight Pokémon autocomplete & pulsing tile match, Day/Night & Normal/Hard toggles, Labels/Sprites/Trainers layer toggles, auto-computed Gym Level Cap pill, pointer hover tooltip with top sprites, Off-Map dock for 9 off-grid areas)
+2. **Phase 1 — Core Foundation** (`759895a`) — theme, types, formatting, router, data loader, UI state, Nuzlocke store.
+3. **Phase 1 — Badges & Interactive Region Map** (`a8b1016`) — `src/components/Badges.tsx`, `src/components/RegionMapView.tsx`.
+4. **Phase 1 — Route Drawer** (this commit):
+   - Created `src/components/RouteDrawer.tsx`:
+     - Slide-over panel (desktop) / bottom sheet (mobile) with sub-area tabs for duplicate & dungeon maps
+     - Encounters tab: Day/Night switcher, Land/Water/Rock Smash + Old/Good/Super Rod split (`getFishingRod`), rate bars, dupes-clause badge, inline Nuzlocke route control bar (`pending/caught/missed/skipped`, nickname, `alive/boxed/dead`) + quick row catch button
+     - Trainers tab: route-level Normal/Hard switcher, sub-location grouping, defeated checkboxes keyed by `${constant}:${difficulty}`, Gym badge toggle buttons, party cards with clickable species/item/ability/innates/moves + expandable IVs/EVs/Nature
+     - Items & TMs tab: mapped TMs/HMs and items with clickable entity detail links
    - Verified `npm run typecheck` exits `0`.
+   - Minor note to wire in Step 5: gate RouteDrawer's Escape listener when `entityDrawer` or `searchOpen` is open so Escape only closes the topmost overlay.
 
 ## Exact Next Step
-Build **Phase 1 Route Drawer** (`src/components/RouteDrawer.tsx`):
-- Encounters tab: Day/Night switcher, sub-area selector for duplicate/dungeon maps (`MAP_ROUTE34` vs `MAP_FOGGY_SHORE`, `Sprout Tower 1F–3F`, etc.), grouped by method (`Land`, `Water`, `Old/Good/Super Rod` via `getFishingRod(slotIndex)`, `Rock Smash`), rate bars, dupes-clause badges, inline Nuzlocke Caught/Missed/Skip/Nickname controls
-- Trainers tab: route-level Normal/Hard toggle, defeated checkboxes (`${constant}:${difficulty}`), party cards showing species (clickable!), level, item (clickable!), ability + innates (clickable!), moves (clickable!), and expandable IVs/EVs/Nature
-- Items & TMs tab: matching `itemsByRegionId` and `machinesByRegionId` entries.
+Build **Bulbapedia Species Pages & Entity Detail Drawers**:
+- `src/components/EntityDetailDrawer.tsx` (Move / Ability / Item / TM/HM slide-over inspector with learners/users/locations!)
+- `src/components/SpeciesDetailView.tsx` (`/pokemon/:slug` with right infobox, Shiny toggle, form switcher, Oak Dex / caught toggle, Base Stats bars, Evolution chain, clickable map-linked Locations & Acquisition Paths, tabbed Learnsets, Trainer appearances!)
 
 ## Mandatory Checkpoint Rule (`2026-12-27T04:47:57Z`)
 > After every completed subtask or milestone, immediately write the current state, completed files, and exact next step to `CHECKPOINT.md` and commit changes to git. Assume the session could terminate unexpectedly at any second.
