@@ -54,7 +54,13 @@ export function RouteDrawer({
   initialTab?: DrawerTab | null;
   onClose: () => void;
 }) {
-  const { difficulty: globalDifficulty, timeOfDay: globalTime, openEntity } = useUi();
+  const {
+    difficulty: globalDifficulty,
+    timeOfDay: globalTime,
+    openEntity,
+    entityDrawer,
+    searchOpen,
+  } = useUi();
   const {
     activeRun,
     setEncounter,
@@ -107,14 +113,14 @@ export function RouteDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regionId, initialSubMap, initialTab]);
 
-  // Close drawer on Escape (when no sub-drawer/palette is on top — handled via listener priority)
+  // Close drawer on Escape only when no higher-priority overlay is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !entityDrawer && !searchOpen) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, entityDrawer, searchOpen]);
 
   const activeEncounter = selectedMapKey ? core.encounterByMap.get(selectedMapKey) ?? null : null;
   const activeEncounterRec = selectedMapKey ? activeRun.encounters[selectedMapKey] : undefined;
