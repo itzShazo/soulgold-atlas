@@ -166,6 +166,7 @@ export interface NuzlockeContextValue {
   switchRun: (id: string) => void;
   createNewRun: (name: string) => RunProfile;
   renameRun: (id: string, name: string) => void;
+  resetRun: (id: string) => void;
   deleteRun: (id: string) => void;
   toggleDupesClause: () => void;
   setEncounter: (key: string, patch: Partial<RouteEncounterRecord>) => void;
@@ -225,6 +226,23 @@ export function NuzlockeProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       runs: prev.runs.map((r) => (r.id === id ? { ...r, name: clean } : r)),
+    }));
+  }, []);
+
+  const resetRun = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      runs: prev.runs.map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              encounters: {},
+              defeatedTrainers: {},
+              badgesEarned: [],
+              caughtSpecies: {},
+            }
+          : r
+      ),
     }));
   }, []);
 
@@ -429,6 +447,7 @@ export function NuzlockeProvider({ children }: { children: React.ReactNode }) {
         switchRun,
         createNewRun,
         renameRun,
+        resetRun,
         deleteRun,
         toggleDupesClause,
         setEncounter,

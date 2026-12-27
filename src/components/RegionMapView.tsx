@@ -967,11 +967,14 @@ export function RegionMapView({
                   </h3>
                   <ul className="flex flex-col gap-1.5">
                     {SPECIAL_ENCOUNTERS_BY_REGION.get(previewRegion.id)!.map((se) => {
+                      const allConstants = Array.from(
+                        new Set([se.speciesConstant, ...(se.relatedSpecies ?? [])])
+                      );
                       const sp = resolveSpecies(core, se.speciesConstant);
                       return (
                         <li
                           key={se.id}
-                          className="flex flex-col gap-1 rounded-md border border-[var(--sg-amber)]/35 bg-[var(--sg-amber-soft)]/50 px-2.5 py-1.5"
+                          className="flex flex-col gap-1.5 rounded-md border border-[var(--sg-amber)]/35 bg-[var(--sg-amber-soft)]/50 px-2.5 py-1.5"
                         >
                           <div className="flex items-center gap-2">
                             <PokemonSprite src={sp?.sprite} alt={se.label} size={24} />
@@ -982,9 +985,35 @@ export function RegionMapView({
                               {se.label}
                             </a>
                             <span className="ml-auto shrink-0 rounded bg-[var(--sg-surface)] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[var(--sg-amber-bright)]">
-                              {se.kind}
+                              {allConstants.length > 1 ? `${allConstants.length} options` : se.kind}
                             </span>
                           </div>
+                          {allConstants.length > 1 && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {allConstants.slice(0, 10).map((c) => {
+                                const opt = resolveSpecies(core, c);
+                                if (!opt) return null;
+                                return (
+                                  <span
+                                    key={c}
+                                    title={
+                                      se.speciesNotes?.[c]
+                                        ? `${opt.name} (${se.speciesNotes[c]})`
+                                        : opt.name
+                                    }
+                                    className="inline-flex rounded border border-[var(--sg-border)] bg-[var(--sg-surface)]/80 p-0.5"
+                                  >
+                                    <PokemonSprite src={opt.sprite} alt={opt.name} size={20} />
+                                  </span>
+                                );
+                              })}
+                              {allConstants.length > 10 && (
+                                <span className="px-1 font-mono-data text-[9px] text-[var(--sg-muted)]">
+                                  +{allConstants.length - 10}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <p className="text-[10px] leading-snug text-[var(--sg-text-secondary)]">
                             {se.condition}{' '}
                             <a
@@ -1257,6 +1286,7 @@ export function RegionMapView({
                     const sp = resolveSpecies(core, se.speciesConstant);
                     const reg = core.regionById.get(se.regionId);
                     const offGrid = offMapIdSet.has(se.regionId);
+                    const optionCount = new Set([se.speciesConstant, ...(se.relatedSpecies ?? [])]).size;
                     return (
                       <li key={se.id}>
                         <a
@@ -1273,6 +1303,7 @@ export function RegionMapView({
                             </div>
                             <div className="truncate text-[10px] text-[var(--sg-muted)]">
                               {reg?.name ?? se.regionId}
+                              {optionCount > 1 && ` · ${optionCount} options`}
                               {offGrid && ' · off-grid'}
                             </div>
                           </div>

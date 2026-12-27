@@ -9,6 +9,7 @@ import {
   Download,
   Heart,
   MapPin,
+  Pencil,
   Plus,
   RotateCcw,
   Shield,
@@ -155,6 +156,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
     switchRun,
     createNewRun,
     renameRun,
+    resetRun,
     deleteRun,
     toggleDupesClause,
     setEncounter,
@@ -167,6 +169,10 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
   const [newRunName, setNewRunName] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(activeRun.name);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [starterExpanded, setStarterExpanded] = useState(false);
+  const [editingNickKey, setEditingNickKey] = useState<string | null>(null);
+  const [nickDraft, setNickDraft] = useState('');
   const [logFilter, setLogFilter] = useState<'all' | EncounterStatus>('all');
   const [banner, setBanner] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -177,6 +183,8 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
   );
 
   const starterRec = activeRun.encounters[STARTER_ENCOUNTER_KEY];
+  const hasStarter = starterRec?.status === 'caught';
+  const showStarterGrid = !hasStarter || starterExpanded;
   const slotByKey = useMemo(
     () => new Map(NUZLOCKE_ENCOUNTER_LOG_ORDER.map((s) => [s.key, s])),
     []
@@ -316,6 +324,9 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                 switchRun(r.id);
                 setRenameDraft(r.name);
                 setRenaming(false);
+                setConfirmReset(false);
+                setStarterExpanded(false);
+                setEditingNickKey(null);
               }}
               className={`rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 r.id === activeRun.id
@@ -389,12 +400,25 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                 onClick={() => {
                   setRenameDraft(activeRun.name);
                   setRenaming(true);
+                  setConfirmReset(false);
                 }}
                 className="pokenav-btn rounded px-2 py-1 text-[11px]"
               >
                 Rename
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmReset((v) => !v);
+                setRenaming(false);
+              }}
+              className="inline-flex items-center gap-1 rounded border border-[var(--sg-danger)]/40 bg-[var(--sg-danger-soft)] px-2 py-1 text-[11px] font-medium text-[var(--sg-danger)] hover:border-[var(--sg-danger)]"
+              title="Reset progress for the active run"
+            >
+              <RotateCcw className="h-3 w-3" /> Reset run
+            </button>
 
             {state.runs.length > 1 && (
               <button
@@ -408,6 +432,37 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
             )}
           </div>
         </div>
+
+        {confirmReset && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--sg-danger)]/60 bg-[var(--sg-danger-soft)] px-3 py-2 text-xs">
+            <span className="text-[var(--sg-text)]">
+              Reset all data for <strong className="text-[var(--sg-danger)]">{activeRun.name}</strong>?
+              Clears encounters, defeated trainers, badges, and Pokédex progress.
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="pokenav-btn rounded px-2.5 py-1 text-[11px] font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetRun(activeRun.id);
+                  setConfirmReset(false);
+                  setStarterExpanded(false);
+                  setEditingNickKey(null);
+                  setBanner({ kind: 'ok', text: `Reset progress for "${activeRun.name}".` });
+                }}
+                className="rounded border border-[var(--sg-danger)] bg-[var(--sg-danger)] px-2.5 py-1 text-[11px] font-bold text-[#09161b] hover:opacity-90"
+              >
+                Confirm reset
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Summary KPIs */}
@@ -469,149 +524,103 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
         </div>
       </section>
 
-      {/* Starter Pokémon Picker */}
-      <section className="pokenav-panel rounded-lg p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
+      {/* Starter Pokémon Picker — collapses once picked; starter lives in Team/Box/Graveyard below */}
+      <section className={`pokenav-panel rounded-lg ${showStarterGrid ? 'p-4' : 'px-4 py-2.5'}`}>
+        <div className={`flex flex-wrap items-center justify-between gap-2 ${showStarterGrid ? 'mb-3' : ''}`}>
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="inline-flex items-center gap-1.5 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
               <Sparkles className="h-3.5 w-3.5" /> Starter Pokémon
             </h2>
-            <p className="mt-0.5 text-[11px] text-[var(--sg-muted)]">
-              New Bark Town · Starter
-            </p>
+            {hasStarter && !showStarterGrid ? (
+              (() => {
+                const chosenSp = starterRec?.speciesConstant
+                  ? resolveSpecies(core, starterRec.speciesConstant)
+                  : null;
+                return (
+                  <span className="inline-flex items-center gap-1.5 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--sg-text)]">
+                    <PokemonSprite src={chosenSp?.sprite} alt={chosenSp?.name ?? 'Starter'} size={20} />
+                    <span>{chosenSp?.name ?? 'Chosen'}</span>
+                  </span>
+                );
+              })()
+            ) : (
+              <span className="text-[11px] text-[var(--sg-muted)]">New Bark Town · Starter</span>
+            )}
           </div>
-          {starterRec && (
-            <button
-              type="button"
-              onClick={() => clearEncounter(STARTER_ENCOUNTER_KEY)}
-              className="inline-flex items-center gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[10px] font-medium text-[var(--sg-muted)] hover:border-[var(--sg-danger)] hover:text-[var(--sg-danger)]"
-            >
-              <RotateCcw className="h-3 w-3" /> Reset starter
-            </button>
+          {hasStarter && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setStarterExpanded((v) => !v)}
+                className="inline-flex items-center gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[10px] font-medium text-[var(--sg-text-secondary)] hover:border-[var(--sg-amber)] hover:text-[var(--sg-amber-bright)]"
+              >
+                {showStarterGrid ? (
+                  <>
+                    <ChevronUp className="h-3 w-3" /> Hide
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3 w-3" /> Change
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearEncounter(STARTER_ENCOUNTER_KEY);
+                  setStarterExpanded(false);
+                }}
+                className="inline-flex items-center gap-1 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2 py-1 text-[10px] font-medium text-[var(--sg-muted)] hover:border-[var(--sg-danger)] hover:text-[var(--sg-danger)]"
+              >
+                <RotateCcw className="h-3 w-3" /> Reset starter
+              </button>
+            </div>
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {STARTER_SPECIES.map((st) => {
-            const sp = resolveSpecies(core, st.constant);
-            const selected =
-              starterRec?.status === 'caught' && starterRec.speciesConstant === st.constant;
-            return (
-              <button
-                key={st.constant}
-                type="button"
-                onClick={() =>
-                  setEncounter(STARTER_ENCOUNTER_KEY, {
-                    status: 'caught',
-                    speciesConstant: st.constant,
-                    lifeStatus: starterRec?.lifeStatus ?? 'alive',
-                  })
-                }
-                className={`flex items-center gap-2.5 rounded-lg border-2 px-3 py-2 text-left transition-all ${
-                  selected
-                    ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)] shadow-sm'
-                    : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
-                }`}
-              >
-                <PokemonSprite src={sp?.sprite} alt={st.name} size={40} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-xs font-bold text-[var(--sg-text)]">{st.name}</span>
-                    {selected && (
-                      <span className="shrink-0 rounded bg-[var(--sg-amber)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#09161b]">
-                        Chosen
-                      </span>
-                    )}
+        {showStarterGrid && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {STARTER_SPECIES.map((st) => {
+              const sp = resolveSpecies(core, st.constant);
+              const selected =
+                starterRec?.status === 'caught' && starterRec.speciesConstant === st.constant;
+              return (
+                <button
+                  key={st.constant}
+                  type="button"
+                  onClick={() => {
+                    setEncounter(STARTER_ENCOUNTER_KEY, {
+                      status: 'caught',
+                      speciesConstant: st.constant,
+                      lifeStatus: starterRec?.lifeStatus ?? 'alive',
+                    });
+                    setStarterExpanded(false);
+                  }}
+                  className={`flex items-center gap-2.5 rounded-lg border-2 px-3 py-2 text-left transition-all ${
+                    selected
+                      ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)] shadow-sm'
+                      : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
+                  }`}
+                >
+                  <PokemonSprite src={sp?.sprite} alt={st.name} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-bold text-[var(--sg-text)]">{st.name}</span>
+                      {selected && (
+                        <span className="shrink-0 rounded bg-[var(--sg-amber)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#09161b]">
+                          Chosen
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1">
+                      <TypeBadge type={st.type} compact />
+                    </div>
                   </div>
-                  <div className="mt-1">
-                    <TypeBadge type={st.type} compact />
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {starterRec?.status === 'caught' && (() => {
-          const currentStarter = starterRec.speciesConstant
-            ? resolveSpecies(core, starterRec.speciesConstant)
-            : null;
-          const isEvolvedStarter = Boolean(
-            currentStarter &&
-              !STARTER_SPECIES.some((st) => st.constant === currentStarter.constant)
-          );
-          return (
-            <div className="mt-3 flex flex-col gap-2">
-              {currentStarter && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <PokemonSprite src={currentStarter.sprite} alt={currentStarter.name} size={28} />
-                    <a
-                      href={pokemonHref(currentStarter.slug)}
-                      className="truncate text-xs font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
-                    >
-                      {starterRec.nickname
-                        ? `${starterRec.nickname} (${currentStarter.name})`
-                        : currentStarter.name}
-                    </a>
-                    {isEvolvedStarter && (
-                      <span className="rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-teal)]">
-                        Evolved
-                      </span>
-                    )}
-                  </div>
-                  {(starterRec.lifeStatus ?? 'alive') !== 'dead' && (
-                    <EvolutionControls
-                      core={core}
-                      species={currentStarter}
-                      compact
-                      onEvolve={(targetConstant, targetName) => {
-                        setEncounter(STARTER_ENCOUNTER_KEY, { speciesConstant: targetConstant });
-                        setBanner({
-                          kind: 'ok',
-                          text: `Evolved ${currentStarter.name} → ${targetName}.`,
-                        });
-                      }}
-                    />
-                  )}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_240px]">
-                <input
-                  type="text"
-                  value={starterRec.nickname ?? ''}
-                  onChange={(e) => setEncounter(STARTER_ENCOUNTER_KEY, { nickname: e.target.value })}
-                  placeholder="Starter nickname (optional)…"
-                  className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-1.5 text-xs text-[var(--sg-text)] placeholder:text-[var(--sg-muted)] focus:border-[var(--sg-amber)] focus:outline-none"
-                />
-                <div className="flex overflow-hidden rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]">
-                  {(['alive', 'boxed', 'dead'] as MonLifeStatus[]).map((ls) => {
-                    const active = (starterRec.lifeStatus ?? 'alive') === ls;
-                    return (
-                      <button
-                        key={ls}
-                        type="button"
-                        onClick={() => setEncounter(STARTER_ENCOUNTER_KEY, { lifeStatus: ls })}
-                        className={`flex-1 py-1.5 text-[11px] font-semibold capitalize ${
-                          active
-                            ? ls === 'alive'
-                              ? 'bg-[var(--sg-success-soft)] text-[var(--sg-success)]'
-                              : ls === 'dead'
-                                ? 'bg-[var(--sg-danger-soft)] text-[var(--sg-danger)]'
-                                : 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
-                            : 'text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
-                        }`}
-                      >
-                        {ls}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Gym Badges & Auto-Calculated Level Caps */}
@@ -675,6 +684,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                 <ul className="flex flex-col gap-2">
                   {col.list.map(({ mapKey, label, regionId, isWild, rec }) => {
                     const sp = rec.speciesConstant ? resolveSpecies(core, rec.speciesConstant) : null;
+                    const editingNick = editingNickKey === mapKey;
                     return (
                       <li
                         key={mapKey}
@@ -683,20 +693,58 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                         <div className="flex items-center gap-2.5">
                           <PokemonSprite src={sp?.sprite} alt={sp?.name ?? label} size={36} />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              {sp ? (
-                                <a
-                                  href={pokemonHref(sp.slug)}
-                                  className="truncate text-xs font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
+                            {editingNick ? (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  setEncounter(mapKey, { nickname: nickDraft.trim() });
+                                  setEditingNickKey(null);
+                                }}
+                                className="flex items-center gap-1"
+                              >
+                                <input
+                                  type="text"
+                                  value={nickDraft}
+                                  onChange={(e) => setNickDraft(e.target.value)}
+                                  placeholder={sp?.name ?? 'Nickname…'}
+                                  autoFocus
+                                  className="min-w-0 flex-1 rounded border border-[var(--sg-amber)] bg-[var(--sg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--sg-text)] focus:outline-none"
+                                />
+                                <button
+                                  type="submit"
+                                  className="rounded border border-[var(--sg-amber)]/60 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--sg-amber-bright)]"
                                 >
-                                  {rec.nickname ? `${rec.nickname} (${sp.name})` : sp.name}
-                                </a>
-                              ) : (
-                                <span className="truncate text-xs font-bold text-[var(--sg-text)]">
-                                  {rec.nickname || 'Unknown species'}
-                                </span>
-                              )}
-                            </div>
+                                  Save
+                                </button>
+                              </form>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                {sp ? (
+                                  <a
+                                    href={pokemonHref(sp.slug)}
+                                    className="truncate text-xs font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
+                                  >
+                                    {rec.nickname ? `${rec.nickname} (${sp.name})` : sp.name}
+                                  </a>
+                                ) : (
+                                  <span className="truncate text-xs font-bold text-[var(--sg-text)]">
+                                    {rec.nickname || 'Unknown species'}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingNickKey(mapKey);
+                                    setNickDraft(rec.nickname ?? '');
+                                  }}
+                                  className="ml-auto shrink-0 rounded p-0.5 text-[var(--sg-muted)] hover:bg-[var(--sg-surface-hover)] hover:text-[var(--sg-amber-bright)]"
+                                  title="Edit nickname"
+                                  aria-label={`Edit nickname for ${sp?.name ?? label}`}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                              </div>
+                            )}
                             <a
                               href={
                                 regionId

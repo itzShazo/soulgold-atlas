@@ -4,6 +4,7 @@ import {
   Backpack,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Compass,
   Moon,
@@ -28,7 +29,10 @@ import {
 } from '../lib/format';
 import { type EncounterStatus, type MonLifeStatus, useNuzlocke } from '../lib/nuzlocke';
 import { buildHref, pokemonHref } from '../lib/router';
-import { SPECIAL_ENCOUNTERS_BY_REGION } from '../lib/special-encounters';
+import {
+  SPECIAL_ENCOUNTERS_BY_REGION,
+  type SpecialEncounter,
+} from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
 import {
   type Difficulty,
@@ -41,6 +45,158 @@ import {
 import { DupesBadge, ItemIcon, PanelEmpty, PokemonSprite, StatusDot, TypeBadge } from './Badges';
 
 type DrawerTab = 'encounters' | 'trainers' | 'items';
+
+function SpecialEncounterCard({
+  core,
+  se,
+}: {
+  core: AtlasCoreData;
+  se: SpecialEncounter;
+}) {
+  const options = useMemo(() => {
+    const constants = [se.speciesConstant, ...(se.relatedSpecies ?? [])];
+    const seen = new Set<string>();
+    const list: Array<{
+      constant: string;
+      slug: string;
+      name: string;
+      sprite: string | null;
+      types: string[];
+      note?: string;
+    }> = [];
+    for (const c of constants) {
+      if (!c || seen.has(c)) continue;
+      seen.add(c);
+      const sp = resolveSpecies(core, c);
+      if (!sp) continue;
+      list.push({
+        constant: sp.constant,
+        slug: sp.slug,
+        name: sp.name,
+        sprite: sp.sprite,
+        types: sp.types,
+        note: se.speciesNotes?.[sp.constant],
+      });
+    }
+    return list;
+  }, [core, se]);
+
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    setIdx(0);
+  }, [se.id]);
+
+  const safeIdx = options.length > 0 ? idx % options.length : 0;
+  const active = options[safeIdx] ?? null;
+  const hasMultiple = options.length > 1;
+
+  return (
+    <li className="flex flex-col gap-2 px-3 py-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="text-xs font-bold text-[var(--sg-text)]">{se.label}</span>
+          <span className="rounded border border-[var(--sg-amber)]/40 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-amber-bright)]">
+            {se.kind}
+          </span>
+        </div>
+
+        {hasMultiple && (
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setIdx((prev) => (prev - 1 + options.length) % options.length)}
+              className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-0.5 text-[var(--sg-text-secondary)] hover:border-[var(--sg-amber)] hover:text-[var(--sg-amber-bright)]"
+              aria-label={`Previous ${se.label} option`}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="min-w-[34px] text-center font-mono-data text-[10px] text-[var(--sg-muted)]">
+              {safeIdx + 1}/{options.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIdx((prev) => (prev + 1) % options.length)}
+              className="rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-0.5 text-[var(--sg-text-secondary)] hover:border-[var(--sg-amber)] hover:text-[var(--sg-amber-bright)]"
+              aria-label={`Next ${se.label} option`}
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {active && (
+        <div className="flex items-center gap-2.5 rounded-md border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2.5 py-2">
+          <PokemonSprite src={active.sprite} alt={active.name} size={36} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <a
+                href={pokemonHref(active.slug)}
+                className="truncate text-xs font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
+              >
+                {active.name}
+              </a>
+              {active.note && (
+                <span className="rounded bg-[var(--sg-teal-soft)] px-1.5 py-0.5 font-mono-data text-[9px] font-semibold text-[var(--sg-teal)]">
+                  {active.note}
+                </span>
+              )}
+            </div>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {active.types.map((t) => (
+                <TypeBadge key={t} type={t} compact />
+              ))}
+            </div>
+          </div>
+          <a
+            href={pokemonHref(active.slug)}
+            className="shrink-0 text-[10px] font-semibold text-[var(--sg-teal)] hover:underline"
+          >
+            Dex →
+          </a>
+        </div>
+      )}
+
+      {hasMultiple && (
+        <div className="flex gap-1 overflow-x-auto pb-0.5">
+          {options.map((opt, i) => {
+            const selected = i === safeIdx;
+            return (
+              <button
+                key={opt.constant}
+                type="button"
+                onClick={() => setIdx(i)}
+                title={opt.note ? `${opt.name} (${opt.note})` : opt.name}
+                className={`flex shrink-0 items-center justify-center rounded border p-0.5 transition-colors ${
+                  selected
+                    ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)]'
+                    : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)]'
+                }`}
+              >
+                <PokemonSprite src={opt.sprite} alt={opt.name} size={24} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="flex items-end justify-between gap-2">
+        <p className="text-[11px] leading-snug text-[var(--sg-text-secondary)]">
+          {se.condition}
+        </p>
+        <a
+          href={buildHref('guides', null, {
+            doc: se.guideSlug,
+            section: se.guideSection,
+          })}
+          className="shrink-0 text-[11px] font-semibold text-[var(--sg-teal)] hover:underline"
+        >
+          Guide →
+        </a>
+      </div>
+    </li>
+  );
+}
 
 export function RouteDrawer({
   core,
@@ -275,43 +431,9 @@ export function RouteDrawer({
                     </span>
                   </div>
                   <ul className="divide-y divide-[var(--sg-border)]/70">
-                    {SPECIAL_ENCOUNTERS_BY_REGION.get(regionId)!.map((se) => {
-                      const sp = resolveSpecies(core, se.speciesConstant);
-                      return (
-                        <li key={se.id} className="flex flex-col gap-1.5 px-3 py-2.5">
-                          <div className="flex items-center gap-2.5">
-                            <PokemonSprite src={sp?.sprite} alt={se.label} size={32} />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <a
-                                  href={pokemonHref(se.slug)}
-                                  className="text-xs font-bold text-[var(--sg-text)] hover:text-[var(--sg-amber-bright)] hover:underline"
-                                >
-                                  {se.label}
-                                </a>
-                                <span className="rounded border border-[var(--sg-amber)]/40 bg-[var(--sg-amber-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--sg-amber-bright)]">
-                                  {se.kind}
-                                </span>
-                              </div>
-                              <p className="mt-0.5 text-[11px] leading-snug text-[var(--sg-text-secondary)]">
-                                {se.condition}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex justify-end">
-                            <a
-                              href={buildHref('guides', null, {
-                                doc: se.guideSlug,
-                                section: se.guideSection,
-                              })}
-                              className="text-[11px] font-semibold text-[var(--sg-teal)] hover:underline"
-                            >
-                              Full unlock conditions →
-                            </a>
-                          </div>
-                        </li>
-                      );
-                    })}
+                    {SPECIAL_ENCOUNTERS_BY_REGION.get(regionId)!.map((se) => (
+                      <SpecialEncounterCard key={se.id} core={core} se={se} />
+                    ))}
                   </ul>
                 </div>
               )}
