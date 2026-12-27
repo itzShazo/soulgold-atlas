@@ -28,7 +28,7 @@ export function VersionBadge({ localVersion }: { localVersion: string }) {
             ? `Up to date with upstream (${localVersion})`
             : status === 'offline'
               ? 'Could not reach upstream version.json (offline or blocked)'
-              : 'Click to check upstream Soul Gold version'
+              : 'Check upstream version'
       }
       className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono-data text-[10px] font-semibold transition-colors ${
         status === 'update'

@@ -288,7 +288,7 @@ export function MovesView({ core }: { core: AtlasCoreData }) {
           <h1 className="font-pixel text-base uppercase tracking-wider text-[var(--sg-amber-bright)]">
             Movedex
           </h1>
-          <p className="mt-0.5 text-xs text-[var(--sg-muted)]">{moves.length} moves — click any move for learners &amp; TM info</p>
+          <p className="mt-0.5 text-xs text-[var(--sg-muted)]">{moves.length} moves</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput value={query} onChange={setQuery} placeholder="Search moves…" />
@@ -451,7 +451,7 @@ export function ItemsView({ core }: { core: AtlasCoreData }) {
           <h1 className="font-pixel text-base uppercase tracking-wider text-[var(--sg-amber-bright)]">
             Items
           </h1>
-          <p className="mt-0.5 text-xs text-[var(--sg-muted)]">{list.length} items with overworld &amp; mart locations</p>
+          <p className="mt-0.5 text-xs text-[var(--sg-muted)]">{list.length} items</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <SearchInput value={query} onChange={setQuery} placeholder="Search items or location…" />
@@ -525,7 +525,7 @@ export function MachinesView({ core }: { core: AtlasCoreData }) {
           <h1 className="font-pixel text-base uppercase tracking-wider text-[var(--sg-amber-bright)]">
             TMs &amp; HMs
           </h1>
-          <p className="mt-0.5 text-xs text-[var(--sg-muted)]">{list.length} machines — click for move stats, locations &amp; learners</p>
+          <p className="mt-0.5 text-xs text-[var(--sg-muted)]">{list.length} machines</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <SearchInput value={query} onChange={setQuery} placeholder="Search TM/HM or location…" />
@@ -839,7 +839,7 @@ export function TrainersView({ core }: { core: AtlasCoreData }) {
             Trainers
           </h1>
           <p className="mt-0.5 text-xs text-[var(--sg-muted)]">
-            {list.length} trainer entries — click a location to inspect full move/IV/EV cards on the map
+            {list.length} trainers
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

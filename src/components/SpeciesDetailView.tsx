@@ -25,7 +25,8 @@ import {
   statBarColor,
 } from '../lib/format';
 import { useNuzlocke } from '../lib/nuzlocke';
-import { mapHref, pokemonHref } from '../lib/router';
+import { buildHref, mapHref, pokemonHref } from '../lib/router';
+import { SPECIAL_ENCOUNTERS_BY_SPECIES } from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
 import { type SpeciesDetail, type SpeciesHeldItem } from '../lib/types';
 import { CategoryBadge, DupesBadge, PanelEmpty, PokemonSprite, TypeBadge } from './Badges';
@@ -435,60 +436,118 @@ export function SpeciesDetailView({
             <h2 className="mb-3 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
               Locations &amp; Wild Encounters
             </h2>
-            {reverse && reverse.encounters.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--sg-border)] text-[10px] uppercase text-[var(--sg-muted)]">
-                      <th className="py-1.5 pr-3">Location</th>
-                      <th className="py-1.5 pr-3">Method</th>
-                      <th className="py-1.5 pr-3">Time</th>
-                      <th className="py-1.5 pr-3">Level</th>
-                      <th className="py-1.5 text-right">Odds</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--sg-border)]/60">
-                    {reverse.encounters.map((enc, idx) => {
-                      const info = core.locationMap.encounters[enc.map];
-                      const region = core.regionById.get(enc.regionId);
-                      return (
-                        <tr key={`${enc.map}-${enc.method}-${enc.time}-${idx}`} className="hover:bg-[var(--sg-surface-hover)]/40">
-                          <td className="py-1.5 pr-3">
-                            <a
-                              href={mapHref(enc.regionId, enc.map, 'encounters')}
-                              className="inline-flex items-center gap-1 font-semibold text-[var(--sg-teal)] hover:underline"
+            {(() => {
+              const specialEntries = SPECIAL_ENCOUNTERS_BY_SPECIES.get(species.constant) ?? [];
+              const hasWild = Boolean(reverse && reverse.encounters.length > 0);
+              const hasSpecial = specialEntries.length > 0;
+              if (!hasWild && !hasSpecial) {
+                return (
+                  <p className="text-xs text-[var(--sg-muted)]">
+                    No wild or static map encounters recorded.
+                  </p>
+                );
+              }
+              return (
+                <>
+                  {hasWild && reverse && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-[var(--sg-border)] text-[10px] uppercase text-[var(--sg-muted)]">
+                            <th className="py-1.5 pr-3">Location</th>
+                            <th className="py-1.5 pr-3">Method</th>
+                            <th className="py-1.5 pr-3">Time</th>
+                            <th className="py-1.5 pr-3">Level</th>
+                            <th className="py-1.5 text-right">Odds</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--sg-border)]/60">
+                          {reverse.encounters.map((enc, idx) => {
+                            const info = core.locationMap.encounters[enc.map];
+                            const region = core.regionById.get(enc.regionId);
+                            return (
+                              <tr key={`${enc.map}-${enc.method}-${enc.time}-${idx}`} className="hover:bg-[var(--sg-surface-hover)]/40">
+                                <td className="py-1.5 pr-3">
+                                  <a
+                                    href={mapHref(enc.regionId, enc.map, 'encounters')}
+                                    className="inline-flex items-center gap-1 font-semibold text-[var(--sg-teal)] hover:underline"
+                                  >
+                                    <MapPin className="h-3 w-3 shrink-0" />
+                                    <span>{info?.subAreaLabel ?? region?.name ?? enc.map}</span>
+                                  </a>
+                                </td>
+                                <td className="py-1.5 pr-3 text-[var(--sg-text-secondary)]">
+                                  {enc.rod ?? formatMethodLabel(enc.method)}
+                                </td>
+                                <td className="py-1.5 pr-3 text-[var(--sg-muted)]">{enc.time || 'Any'}</td>
+                                <td className="py-1.5 pr-3 font-mono-data text-[var(--sg-text-secondary)]">
+                                  {formatLevelRange(enc.minLevel, enc.maxLevel)}
+                                </td>
+                                <td className="py-1.5 text-right font-mono-data font-semibold text-[var(--sg-amber-bright)]">
+                                  {enc.rate}%
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {hasSpecial && (
+                    <div className={hasWild ? 'mt-3 border-t border-[var(--sg-border)] pt-3' : ''}>
+                      <h3 className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[var(--sg-amber-bright)]">
+                        <Sparkles className="h-3 w-3" /> Static &amp; Special
+                      </h3>
+                      <ul className="flex flex-col gap-1.5">
+                        {specialEntries.map((se) => {
+                          const reg = core.regionById.get(se.regionId);
+                          return (
+                            <li
+                              key={se.id}
+                              className="flex flex-col gap-1 rounded-md border border-[var(--sg-amber)]/35 bg-[var(--sg-amber-soft)]/50 px-3 py-2 text-xs"
                             >
-                              <MapPin className="h-3 w-3 shrink-0" />
-                              <span>{info?.subAreaLabel ?? region?.name ?? enc.map}</span>
-                            </a>
-                          </td>
-                          <td className="py-1.5 pr-3 text-[var(--sg-text-secondary)]">
-                            {enc.rod ?? formatMethodLabel(enc.method)}
-                          </td>
-                          <td className="py-1.5 pr-3 text-[var(--sg-muted)]">{enc.time || 'Any'}</td>
-                          <td className="py-1.5 pr-3 font-mono-data text-[var(--sg-text-secondary)]">
-                            {formatLevelRange(enc.minLevel, enc.maxLevel)}
-                          </td>
-                          <td className="py-1.5 text-right font-mono-data font-semibold text-[var(--sg-amber-bright)]">
-                            {enc.rate}%
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-[var(--sg-muted)]">
-                No wild encounter routes recorded in the encounter table.
-              </p>
-            )}
+                              <div className="flex flex-wrap items-center gap-2">
+                                <a
+                                  href={mapHref(se.regionId, null, 'encounters')}
+                                  className="inline-flex items-center gap-1 font-semibold text-[var(--sg-teal)] hover:underline"
+                                >
+                                  <MapPin className="h-3 w-3 shrink-0" />
+                                  <span>{reg?.name ?? se.regionId}</span>
+                                </a>
+                                <span className="text-[var(--sg-muted)]">·</span>
+                                <span className="font-medium text-[var(--sg-text)]">{se.label}</span>
+                                <span className="ml-auto rounded bg-[var(--sg-surface)] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[var(--sg-amber-bright)]">
+                                  {se.kind}
+                                </span>
+                              </div>
+                              <p className="text-[11px] leading-snug text-[var(--sg-text-secondary)]">
+                                {se.condition}{' '}
+                                <a
+                                  href={buildHref('guides', null, {
+                                    doc: se.guideSlug,
+                                    section: se.guideSection,
+                                  })}
+                                  className="font-semibold text-[var(--sg-teal)] underline"
+                                >
+                                  Guide →
+                                </a>
+                              </p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Extra non-wild locations from species-details (Gachapon, Gifts, etc.) */}
             {detail && detail.locations.filter((l) => l.rate == null).length > 0 && (
               <div className="mt-3 border-t border-[var(--sg-border)] pt-3">
                 <h3 className="mb-1.5 text-[10px] font-semibold uppercase text-[var(--sg-muted)]">
-                  Special / Event Sources
+                  Other Sources
                 </h3>
                 <ul className="flex flex-wrap gap-1.5">
                   {detail.locations

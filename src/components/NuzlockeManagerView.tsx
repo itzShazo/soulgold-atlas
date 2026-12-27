@@ -137,7 +137,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
               Nuzlocke Run Manager
             </h1>
             <p className="mt-1 text-xs text-[var(--sg-muted)]">
-              Multi-profile tracker saved locally in your browser. Active difficulty:{' '}
+              Saved locally ·{' '}
               <strong className={difficulty === 'Hard' ? 'text-[var(--sg-danger)]' : 'text-[var(--sg-teal)]'}>
                 {difficulty}
               </strong>
@@ -352,8 +352,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
               <Sparkles className="h-3.5 w-3.5" /> Starter Pokémon
             </h2>
             <p className="mt-0.5 text-[11px] text-[var(--sg-muted)]">
-              Logs as your <strong className="text-[var(--sg-text)]">New Bark Town (Starter)</strong>{' '}
-              encounter, marks Oak&apos;s Dex, and tracks in your Team / Box / Graveyard.
+              New Bark Town · Starter
             </p>
           </div>
           {starterRec && (
@@ -367,7 +366,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {STARTER_SPECIES.map((st) => {
             const sp = resolveSpecies(core, st.constant);
             const selected =
@@ -383,18 +382,18 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
                     lifeStatus: starterRec?.lifeStatus ?? 'alive',
                   })
                 }
-                className={`flex items-center gap-3 rounded-lg border-2 px-3.5 py-2.5 text-left transition-all ${
+                className={`flex items-center gap-2.5 rounded-lg border-2 px-3 py-2 text-left transition-all ${
                   selected
                     ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)] shadow-sm'
                     : 'border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-border-strong)] hover:bg-[var(--sg-surface-hover)]'
                 }`}
               >
-                <PokemonSprite src={sp?.sprite} alt={st.name} size={48} />
+                <PokemonSprite src={sp?.sprite} alt={st.name} size={40} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-[var(--sg-text)]">{st.name}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-bold text-[var(--sg-text)]">{st.name}</span>
                     {selected && (
-                      <span className="rounded bg-[var(--sg-amber)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#09161b]">
+                      <span className="shrink-0 rounded bg-[var(--sg-amber)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#09161b]">
                         Chosen
                       </span>
                     )}
@@ -573,7 +572,7 @@ export function NuzlockeManagerView({ core }: { core: AtlasCoreData }) {
               Encounter Log ({encounterRows.length} / {NUZLOCKE_ENCOUNTER_LOG_ORDER.length})
             </h2>
             <p className="mt-0.5 text-[10px] text-[var(--sg-muted)]">
-              Ordered by expected progression — covers starter, all 132 wild maps, gifts &amp; trades.
+              Playthrough order · starter, wild, gifts &amp; trades
             </p>
           </div>
           <div className="flex flex-wrap gap-1">

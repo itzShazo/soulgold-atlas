@@ -18,7 +18,10 @@ import { type AtlasCoreData, resolveSpecies } from '../lib/data';
 import { formatLevelRange, formatMethodLabel } from '../lib/format';
 import { computeActiveLevelCap, useNuzlocke } from '../lib/nuzlocke';
 import { buildHref, pokemonHref } from '../lib/router';
-import { SPECIAL_ENCOUNTERS_BY_REGION } from '../lib/special-encounters';
+import {
+  SPECIAL_ENCOUNTERS_BY_REGION,
+  SPECIAL_ENCOUNTERS_BY_SPECIES,
+} from '../lib/special-encounters';
 import { useUi } from '../lib/ui-state';
 import { type SpeciesSummary, type TrainerEntry, trainerKey } from '../lib/types';
 import { PokemonSprite, StatusDot } from './Badges';
@@ -238,8 +241,8 @@ export function RegionMapView({
     return results;
   }, [core.species, highlightQuery, selectedSpecies]);
 
-  // Matching regions when highlighting a Pokémon (tracks Day/Night availability too!)
-  const { highlightedRegionIds, speciesTimeInfo } = useMemo(() => {
+  // Matching regions when highlighting a Pokémon (wild + static/special + Day/Night availability)
+  const { highlightedRegionIds, speciesTimeInfo, specialMatchCount, hasOffMapMatch } = useMemo(() => {
     const set = new Set<string>();
     const targets: string[] = [];
 
@@ -254,23 +257,43 @@ export function RegionMapView({
 
     let seenDay = false;
     let seenNight = false;
+    let specialCount = 0;
 
     for (const c of targets) {
       const rev = core.reverseSpecies.species[c];
-      if (!rev) continue;
-      for (const enc of rev.encounters) {
-        if (enc.time === 'Day') seenDay = true;
-        if (enc.time === 'Night') seenNight = true;
-        const area = core.encounterByMap.get(enc.map);
-        if (!area?.hasTimeVariants || !enc.time || enc.time === timeOfDay) {
-          set.add(enc.regionId);
+      if (rev) {
+        for (const enc of rev.encounters) {
+          if (enc.time === 'Day') seenDay = true;
+          if (enc.time === 'Night') seenNight = true;
+          const area = core.encounterByMap.get(enc.map);
+          if (!area?.hasTimeVariants || !enc.time || enc.time === timeOfDay) {
+            set.add(enc.regionId);
+          }
         }
+      }
+      const specials = SPECIAL_ENCOUNTERS_BY_SPECIES.get(c);
+      if (specials) {
+        specialCount += specials.length;
+        for (const se of specials) {
+          set.add(se.regionId);
+        }
+      }
+    }
+
+    const offMapIds = new Set(core.mapRegions.offMap.map((r) => r.id));
+    let offMap = false;
+    for (const rid of set) {
+      if (offMapIds.has(rid)) {
+        offMap = true;
+        break;
       }
     }
 
     return {
       highlightedRegionIds: set,
       speciesTimeInfo: { seenDay, seenNight },
+      specialMatchCount: specialCount,
+      hasOffMapMatch: offMap,
     };
   }, [selectedSpecies, highlightQuery, core, timeOfDay]);
 
@@ -329,9 +352,14 @@ export function RegionMapView({
           {searchFocused && speciesSuggestions.length > 0 && (
             <div className="pokenav-panel-elevated absolute left-0 right-0 top-[calc(100%+4px)] z-30 overflow-hidden rounded-md py-1">
               {speciesSuggestions.map((sp) => {
-                const count = new Set(
+                const regionIds = new Set<string>(
                   core.reverseSpecies.species[sp.constant]?.encounters.map((e) => e.regionId) ?? []
-                ).size;
+                );
+                const specials = SPECIAL_ENCOUNTERS_BY_SPECIES.get(sp.constant);
+                if (specials) {
+                  for (const se of specials) regionIds.add(se.regionId);
+                }
+                const count = regionIds.size;
                 return (
                   <button
                     key={sp.constant}
@@ -347,8 +375,13 @@ export function RegionMapView({
                     <PokemonSprite src={sp.sprite} alt={sp.name} size={24} />
                     <span className="font-medium text-[var(--sg-text)]">{sp.name}</span>
                     <span className="font-mono-data text-[10px] text-[var(--sg-muted)]">#{sp.dex}</span>
-                    <span className="ml-auto text-[10px] text-[var(--sg-teal)]">
-                      {count} area{count === 1 ? '' : 's'}
+                    <span
+                      className={`ml-auto text-[10px] ${
+                        count > 0 ? 'text-[var(--sg-teal)]' : 'text-[var(--sg-muted)]'
+                      }`}
+                    >
+                      {count > 0 ? `${count} area${count === 1 ? '' : 's'}` : 'No map spot'}
+                      {specials && specials.length > 0 ? ' · Special' : ''}
                     </span>
                   </button>
                 );
@@ -369,7 +402,7 @@ export function RegionMapView({
                   ? 'bg-[var(--sg-amber-soft)] text-[var(--sg-amber-bright)]'
                   : 'text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
               }`}
-              title="Switch to Day encounter tables"
+              title="Day encounters"
             >
               <Sun className="h-3 w-3" /> Day
             </button>
@@ -381,7 +414,7 @@ export function RegionMapView({
                   ? 'bg-[var(--sg-info-soft)] text-[var(--sg-info)]'
                   : 'text-[var(--sg-muted)] hover:text-[var(--sg-text)]'
               }`}
-              title="Switch to Night encounter tables"
+              title="Night encounters"
             >
               <Moon className="h-3 w-3" /> Night
             </button>
@@ -417,7 +450,7 @@ export function RegionMapView({
           <a
             href="#/nuzlocke"
             className="inline-flex items-center gap-1.5 rounded border border-[var(--sg-amber)]/50 bg-[var(--sg-amber-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--sg-amber-bright)] hover:border-[var(--sg-amber)]"
-            title="Next undefeated Gym / progression level cap — click to manage badges"
+            title="Active level cap"
           >
             <Shield className="h-3 w-3" />
             <span className="font-mono-data">Cap Lv {levelCap.level}</span>
@@ -434,14 +467,10 @@ export function RegionMapView({
           <div className="flex items-center gap-2 text-[var(--sg-text)]">
             <Swords className="h-3.5 w-3.5 shrink-0 text-[var(--sg-danger)]" />
             <span>
-              <strong className="text-[var(--sg-danger)]">Hard Mode</strong> — highlighting{' '}
-              <strong className="font-mono-data">{hardRegionIds.size}</strong> areas with differing
-              Hard-mode boss fights
+              <strong className="text-[var(--sg-danger)]">Hard Mode</strong> ·{' '}
+              <strong className="font-mono-data">{hardRegionIds.size}</strong> areas with changed fights
             </span>
           </div>
-          <span className="text-[11px] text-[var(--sg-muted)]">
-            Hover or click any highlighted tile to inspect
-          </span>
         </div>
       )}
 
@@ -451,22 +480,34 @@ export function RegionMapView({
           <div className="flex flex-wrap items-center gap-2">
             {selectedSpecies && <PokemonSprite src={selectedSpecies.sprite} alt={selectedSpecies.name} size={28} />}
             <span className="text-[var(--sg-text)]">
-              Highlighting{' '}
               <strong className="text-[var(--sg-amber-bright)]">
                 {selectedSpecies ? selectedSpecies.name : `"${highlightQuery.trim()}"`}
               </strong>{' '}
-              during <strong>{timeOfDay}</strong> — found in{' '}
-              <strong className="font-mono-data">{highlightedRegionIds.size}</strong> region
-              {highlightedRegionIds.size === 1 ? '' : 's'}
+              {highlightedRegionIds.size > 0 ? (
+                <>
+                  — <strong className="font-mono-data">{highlightedRegionIds.size}</strong> area
+                  {highlightedRegionIds.size === 1 ? '' : 's'}
+                  {specialMatchCount > 0 ? ' (incl. special)' : ''}
+                </>
+              ) : speciesTimeInfo.seenDay || speciesTimeInfo.seenNight ? (
+                <>— not spawning during <strong>{timeOfDay}</strong></>
+              ) : (
+                <>— no wild or static map location (evo / event only)</>
+              )}
             </span>
+            {highlightedRegionIds.size > 0 && hasOffMapMatch && (
+              <span className="rounded bg-[var(--sg-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--sg-amber-bright)]">
+                See off-grid below
+              </span>
+            )}
             {highlightedRegionIds.size === 0 && (speciesTimeInfo.seenDay || speciesTimeInfo.seenNight) && (
               <span className="rounded bg-[var(--sg-info-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--sg-info)]">
-                Switch to {speciesTimeInfo.seenNight ? 'Night' : 'Day'} to see spawns
+                Switch to {speciesTimeInfo.seenNight ? 'Night' : 'Day'}
               </span>
             )}
             {selectedIsDupe && (
               <span className="rounded bg-[var(--sg-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--sg-amber-bright)]">
-                Already caught in evo line
+                Caught in evo line
               </span>
             )}
           </div>
@@ -475,7 +516,7 @@ export function RegionMapView({
               href={`#/pokemon/${selectedSpecies.slug}`}
               className="font-semibold text-[var(--sg-amber-bright)] underline decoration-[var(--sg-amber)]/50 hover:decoration-[var(--sg-amber)]"
             >
-              Open {selectedSpecies.name} Pokédex page →
+              {selectedSpecies.name} Pokédex →
             </a>
           )}
         </div>
@@ -510,9 +551,6 @@ export function RegionMapView({
             >
               {timeOfDay === 'Night' ? <Moon className="h-2.5 w-2.5" /> : <Sun className="h-2.5 w-2.5" />}
               {timeOfDay.toUpperCase()}
-            </span>
-            <span className="hidden text-[10px] text-[var(--sg-map-header-muted)] sm:inline">
-              Hover to preview · Click to open
             </span>
           </div>
         </div>
@@ -557,8 +595,8 @@ export function RegionMapView({
                 style={{ transition: 'fill-opacity 220ms ease, fill 220ms ease' }}
               />
 
-              {/* Subtle dimming when filtering by Pokémon or highlighting Hard-mode fights */}
-              {(isFiltering || difficulty === 'Hard') && (
+              {/* Subtle dimming when highlighting matching Pokémon areas or Hard-mode fights */}
+              {((isFiltering && highlightedRegionIds.size > 0) || (!isFiltering && difficulty === 'Hard')) && (
                 <rect
                   x="0"
                   y="0"
@@ -657,9 +695,6 @@ export function RegionMapView({
                 ({core.mapRegions.offMap.length} off-grid)
               </span>
             </div>
-            <span className="hidden text-[11px] text-[var(--sg-muted)] sm:inline">
-              Areas outside the 28×15 main region map
-            </span>
           </div>
 
           <div className="grid grid-cols-[repeat(auto-fill,minmax(145px,1fr))] gap-2">
@@ -918,7 +953,7 @@ export function RegionMapView({
             </div>
 
             <footer className="border-t border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3.5 py-2 text-center text-[10px] text-[var(--sg-muted)]">
-              Click the map tile to pin full encounters, trainers &amp; items
+              Click to pin
             </footer>
           </div>
         ) : (
@@ -929,11 +964,7 @@ export function RegionMapView({
                 Area Preview
               </h2>
             </div>
-            <p className="leading-relaxed text-[var(--sg-muted)]">
-              Hover over any route, city, or cave on the map to preview its{' '}
-              <strong className="text-[var(--sg-text)]">trainers, parties, and wild encounters</strong>{' '}
-              right here. Click a tile to seamlessly switch into the full route inspector without any layout jump.
-            </p>
+            <p className="text-[var(--sg-muted)]">Select or hover an area.</p>
 
             {timeVariantRegionIds.length > 0 && (
               <div className="mt-1 border-t border-[var(--sg-border)] pt-3">

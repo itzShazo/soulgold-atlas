@@ -12,21 +12,30 @@ export interface SpecialEncounter {
   label: string;
   speciesConstant: string;
   slug: string;
+  /** Additional species constants covered by this static/gift/special entry. */
+  relatedSpecies?: string[];
   kind: SpecialEncounterKind;
   condition: string;
   guideSlug: 'legendaries' | 'giftmons' | 'achievement-rewards';
   guideSection?: string;
 }
 
+/** Exact 9 starters from `src/ui_birch_case.c` in eemeliri/soulgold. */
 export const STARTER_SPECIES: ReadonlyArray<{
   constant: string;
   slug: string;
   name: string;
   type: string;
 }> = [
+  { constant: 'SPECIES_CHESPIN', slug: 'chespin', name: 'Chespin', type: 'TYPE_GRASS' },
+  { constant: 'SPECIES_FENNEKIN', slug: 'fennekin', name: 'Fennekin', type: 'TYPE_FIRE' },
+  { constant: 'SPECIES_FROAKIE', slug: 'froakie', name: 'Froakie', type: 'TYPE_WATER' },
   { constant: 'SPECIES_CHIKORITA', slug: 'chikorita', name: 'Chikorita', type: 'TYPE_GRASS' },
   { constant: 'SPECIES_CYNDAQUIL', slug: 'cyndaquil', name: 'Cyndaquil', type: 'TYPE_FIRE' },
   { constant: 'SPECIES_TOTODILE', slug: 'totodile', name: 'Totodile', type: 'TYPE_WATER' },
+  { constant: 'SPECIES_SPRIGATITO', slug: 'sprigatito', name: 'Sprigatito', type: 'TYPE_GRASS' },
+  { constant: 'SPECIES_TORCHIC', slug: 'torchic', name: 'Torchic', type: 'TYPE_FIRE' },
+  { constant: 'SPECIES_POPPLIO', slug: 'popplio', name: 'Popplio', type: 'TYPE_WATER' },
 ];
 
 export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
@@ -37,8 +46,9 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     label: 'Alolan Rattata / Galarian Zigzagoon',
     speciesConstant: 'SPECIES_RATTATA_ALOLA',
     slug: 'rattata-alola',
+    relatedSpecies: ['SPECIES_ZIGZAGOON_GALAR'],
     kind: 'gift',
-    condition: 'Choice between Alolan Rattata and Galarian Zigzagoon after obtaining your first Poké Balls.',
+    condition: 'Choice between Alolan Rattata and Galarian Zigzagoon after first Poké Balls.',
     guideSlug: 'giftmons',
     guideSection: 'cherrygrove-city',
   },
@@ -49,18 +59,25 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     speciesConstant: 'SPECIES_PAWMI',
     slug: 'pawmi',
     kind: 'trade',
-    condition: 'In-game trade in Violet City — requires Cottonee.',
+    condition: 'Trade Cottonee in Violet City.',
     guideSlug: 'giftmons',
     guideSection: 'pawmi',
   },
   {
     id: 'gift-ruins-fossil',
     regionId: 'MAPSEC_RUINS_OF_ALPH',
-    label: 'Fossil Revival (Kabuto / Aerodactyl / etc.)',
+    label: 'Fossil Revival',
     speciesConstant: 'SPECIES_KABUTO',
     slug: 'kabuto',
+    relatedSpecies: [
+      'SPECIES_AERODACTYL',
+      'SPECIES_LILEEP',
+      'SPECIES_ARCHEN',
+      'SPECIES_TYRUNT',
+      'SPECIES_AMAURA',
+    ],
     kind: 'gift',
-    condition: 'Smash rocks in Ruins of Alph and bring fossils to the scientist in the building.',
+    condition: 'Smash rocks in Ruins of Alph and bring fossils to the scientist.',
     guideSlug: 'giftmons',
     guideSection: 'ruins-of-alph',
   },
@@ -71,7 +88,7 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     speciesConstant: 'SPECIES_SLOWPOKE_GALAR',
     slug: 'slowpoke-galar',
     kind: 'trade',
-    condition: 'In-game trade in Azalea Town — requires regular Slowpoke.',
+    condition: 'Trade Slowpoke in Azalea Town.',
     guideSlug: 'giftmons',
     guideSection: 'galarian-slowpoke',
   },
@@ -81,8 +98,9 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     label: "Let's Go Eevee / Pikachu",
     speciesConstant: 'SPECIES_EEVEE_STARTER',
     slug: 'eevee-starter',
+    relatedSpecies: ['SPECIES_PIKACHU_STARTER'],
     kind: 'gift',
-    condition: "Bill offers a choice between Let's Go Eevee and Pikachu after meeting him in Ecruteak Pokémon Center.",
+    condition: "Speak to Bill in Ecruteak Pokémon Center, then visit him in Goldenrod.",
     guideSlug: 'giftmons',
     guideSection: 'goldenrod',
   },
@@ -147,8 +165,9 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     label: 'Trophy Milestones',
     speciesConstant: 'SPECIES_POIPOLE',
     slug: 'poipole',
+    relatedSpecies: ['SPECIES_FLOETTE_ETERNAL', 'SPECIES_ZARUDE', 'SPECIES_MAGEARNA_ORIGINAL'],
     kind: 'special',
-    condition: 'Achievements Man on Route 40 rewards Poipole (45), Eternal Floette (60), Zarude (75), and Original Magearna (100).',
+    condition: 'Poipole (45), Eternal Floette (60), Zarude (75), Original Magearna (100).',
     guideSlug: 'achievement-rewards',
   },
   {
@@ -214,8 +233,9 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     label: 'Raikou / Entei / Suicune',
     speciesConstant: 'SPECIES_SUICUNE',
     slug: 'suicune',
+    relatedSpecies: ['SPECIES_RAIKOU', 'SPECIES_ENTEI'],
     kind: 'legendary',
-    condition: 'All three begin roaming Johto after the Burned Tower event in Ecruteak City.',
+    condition: 'Roam Johto after the Burned Tower event.',
     guideSlug: 'legendaries',
     guideSection: 'raikou-entei-and-suicune',
   },
@@ -226,7 +246,7 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     speciesConstant: 'SPECIES_HO_OH',
     slug: 'ho-oh',
     kind: 'legendary',
-    condition: 'Choose the Rainbow Wing after Rocket takeover (or beat Director postgame if you chose Silver Wing).',
+    condition: 'Choose Rainbow Wing after Rocket takeover (or beat Director postgame).',
     guideSlug: 'legendaries',
     guideSection: 'ho-oh',
   },
@@ -237,7 +257,7 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     speciesConstant: 'SPECIES_MELOETTA_ARIA',
     slug: 'meloetta-aria',
     kind: 'mythical',
-    condition: 'Appears in Ecruteak Dance Theater after becoming Champion.',
+    condition: 'Ecruteak Dance Theater after becoming Champion.',
     guideSlug: 'legendaries',
     guideSection: 'meloetta',
   },
@@ -247,8 +267,9 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     label: 'Lugia & Shadow Lugia',
     speciesConstant: 'SPECIES_LUGIA',
     slug: 'lugia',
+    relatedSpecies: ['SPECIES_LUGIA_SHADOW'],
     kind: 'legendary',
-    condition: 'Choose Silver Wing after Rocket takeover. Bring Dark Crystal (Abandoned Rocket Warehouse) for Shadow Lugia.',
+    condition: 'Silver Wing after Rocket takeover. Dark Crystal unlocks Shadow Lugia.',
     guideSlug: 'legendaries',
     guideSection: 'lugia',
   },
@@ -259,7 +280,7 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     speciesConstant: 'SPECIES_CELEBI',
     slug: 'celebi',
     kind: 'mythical',
-    condition: 'Solve all 8 Ruins of Alph puzzles → GS Ball in B1F → Kurt in Azalea → Ilex Forest shrine.',
+    condition: '8 Ruins of Alph puzzles → GS Ball → Kurt → Ilex Forest shrine.',
     guideSlug: 'legendaries',
     guideSection: 'celebi',
   },
@@ -269,8 +290,9 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     label: 'Dialga / Palkia / Giratina',
     speciesConstant: 'SPECIES_GIRATINA_ALTERED',
     slug: 'giratina-altered',
+    relatedSpecies: ['SPECIES_DIALGA', 'SPECIES_PALKIA'],
     kind: 'legendary',
-    condition: 'Obtain Hoopa & solve all 8 Ruins of Alph puzzles, then inspect the back wall of the Celebi room.',
+    condition: 'Bring Hoopa to the back wall of the Celebi room after all 8 Ruins puzzles.',
     guideSlug: 'legendaries',
     guideSection: 'dialga-palkia-and-giratina',
   },
@@ -368,8 +390,9 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     label: 'Latias & Latios',
     speciesConstant: 'SPECIES_LATIAS',
     slug: 'latias',
+    relatedSpecies: ['SPECIES_LATIOS'],
     kind: 'legendary',
-    condition: 'Found in the Vajra Desert East temple during the postgame.',
+    condition: 'Vajra Desert East temple (postgame).',
     guideSlug: 'legendaries',
     guideSection: 'latias-and-latios',
   },
@@ -698,10 +721,93 @@ export const SPECIAL_ENCOUNTERS: ReadonlyArray<SpecialEncounter> = [
     label: 'Paradox Trio & Beasts/Swords',
     speciesConstant: 'SPECIES_WALKING_WAKE',
     slug: 'walking-wake',
+    relatedSpecies: [
+      'SPECIES_GOUGING_FIRE',
+      'SPECIES_RAGING_BOLT',
+      'SPECIES_IRON_LEAVES',
+      'SPECIES_IRON_BOULDER',
+      'SPECIES_IRON_CROWN',
+    ],
     kind: 'special',
     condition: 'Explore Meteor Island; bring Beast/Sword trios to the walls after registering Paradox Dex entries.',
     guideSlug: 'legendaries',
     guideSection: 'paradox-pokemon',
+  },
+
+  /* ---------------- Route 50 Battle Café ---------------- */
+  {
+    id: 'cafe-galarian-birds',
+    regionId: 'MAPSEC_ROUTE50',
+    label: 'Galarian Articuno / Zapdos / Moltres',
+    speciesConstant: 'SPECIES_ARTICUNO_GALAR',
+    slug: 'articuno-galar',
+    relatedSpecies: ['SPECIES_ZAPDOS_GALAR', 'SPECIES_MOLTRES_GALAR'],
+    kind: 'legendary',
+    condition: 'Route 50 Battle Café — 5 points each.',
+    guideSlug: 'legendaries',
+    guideSection: 'galarian-articuno-zapdos-and-moltres',
+  },
+  {
+    id: 'cafe-forces-of-nature',
+    regionId: 'MAPSEC_ROUTE50',
+    label: 'Forces of Nature',
+    speciesConstant: 'SPECIES_TORNADUS_INCARNATE',
+    slug: 'tornadus-incarnate',
+    relatedSpecies: [
+      'SPECIES_THUNDURUS_INCARNATE',
+      'SPECIES_LANDORUS_INCARNATE',
+      'SPECIES_ENAMORUS_INCARNATE',
+    ],
+    kind: 'legendary',
+    condition: 'Route 50 Battle Café — 5 points each (first purchase grants Reveal Glass).',
+    guideSlug: 'legendaries',
+    guideSection: 'tornadus-thundurus-landorus-and-enamorus',
+  },
+  {
+    id: 'cafe-diancie',
+    regionId: 'MAPSEC_ROUTE50',
+    label: 'Diancie',
+    speciesConstant: 'SPECIES_DIANCIE',
+    slug: 'diancie',
+    kind: 'mythical',
+    condition: 'Defeat every regular Battle Café opponent once, then claim from the owner.',
+    guideSlug: 'legendaries',
+    guideSection: 'diancie',
+  },
+  {
+    id: 'cafe-tapus',
+    regionId: 'MAPSEC_ROUTE50',
+    label: 'Alolan Tapus',
+    speciesConstant: 'SPECIES_TAPU_KOKO',
+    slug: 'tapu-koko',
+    relatedSpecies: ['SPECIES_TAPU_LELE', 'SPECIES_TAPU_BULU', 'SPECIES_TAPU_FINI'],
+    kind: 'legendary',
+    condition: 'Route 50 Battle Café — 5 points each.',
+    guideSlug: 'legendaries',
+    guideSection: 'tapus',
+  },
+  {
+    id: 'cafe-chi-yu',
+    regionId: 'MAPSEC_ROUTE50',
+    label: 'Chi-Yu',
+    speciesConstant: 'SPECIES_CHI_YU',
+    slug: 'chi-yu',
+    kind: 'legendary',
+    condition: 'Fish from the water fountain inside the Route 50 Battle Café.',
+    guideSlug: 'legendaries',
+    guideSection: 'chi-yu',
+  },
+  {
+    id: 'cafe-koraidon-miraidon',
+    regionId: 'MAPSEC_ROUTE50',
+    label: 'Koraidon / Miraidon',
+    speciesConstant: 'SPECIES_KORAIDON',
+    slug: 'koraidon',
+    relatedSpecies: ['SPECIES_MIRAIDON'],
+    kind: 'legendary',
+    condition: 'Route 50 Battle Café — 25 points each after obtaining all other Paradox Pokémon.',
+    guideSlug: 'legendaries',
+    guideSection: 'koraidonmiraidon',
   },
 ];
 
@@ -711,6 +817,25 @@ export const SPECIAL_ENCOUNTERS_BY_REGION: Map<string, SpecialEncounter[]> = (()
     const list = map.get(enc.regionId);
     if (list) list.push(enc);
     else map.set(enc.regionId, [enc]);
+  }
+  return map;
+})();
+
+export const SPECIAL_ENCOUNTERS_BY_SPECIES: Map<string, SpecialEncounter[]> = (() => {
+  const map = new Map<string, SpecialEncounter[]>();
+  const add = (constant: string, enc: SpecialEncounter) => {
+    const list = map.get(constant);
+    if (list) {
+      if (!list.some((x) => x.id === enc.id)) list.push(enc);
+    } else {
+      map.set(constant, [enc]);
+    }
+  };
+  for (const enc of SPECIAL_ENCOUNTERS) {
+    add(enc.speciesConstant, enc);
+    if (enc.relatedSpecies) {
+      for (const rel of enc.relatedSpecies) add(rel, enc);
+    }
   }
   return map;
 })();
