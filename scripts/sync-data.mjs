@@ -83,16 +83,23 @@ function parseArgs(argv) {
   let src = null;
   let out = DEFAULT_OUT;
 
+  const requireValue = (flag, value) => {
+    if (!value || value.startsWith('-')) {
+      throw new Error(`Missing or invalid value for ${flag} (flag-like arguments are not allowed)`);
+    }
+    return value;
+  };
+
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--ref' && argv[i + 1]) {
-      ref = argv[i + 1];
+    if (arg === '--ref') {
+      ref = requireValue('--ref', argv[i + 1]);
       i += 1;
-    } else if (arg === '--src' && argv[i + 1]) {
-      src = path.resolve(argv[i + 1]);
+    } else if (arg === '--src') {
+      src = path.resolve(requireValue('--src', argv[i + 1]));
       i += 1;
-    } else if (arg === '--out' && argv[i + 1]) {
-      out = path.resolve(argv[i + 1]);
+    } else if (arg === '--out') {
+      out = path.resolve(requireValue('--out', argv[i + 1]));
       i += 1;
     } else {
       throw new Error(`Unknown or incomplete argument: ${arg}`);
@@ -351,9 +358,10 @@ function buildLocationMap(srcDir, mapRegions, encounters, trainers, items, machi
   const arcadeSec = arcadeHall?.region_map_section ?? null;
   const arcadeVerified = Boolean(arcadeSec);
 
-  const pyramidWarpsToVajra = Boolean(
-    pyramidLobby?.warp_events?.some((w) => w.dest_map === 'MAP_VAJRA_DESERT_WEST_2'),
-  );
+  const pyramidWarpsToVajra =
+    Array.isArray(pyramidLobby?.warp_events) &&
+    pyramidLobby.warp_events.length === 1 &&
+    pyramidLobby.warp_events[0]?.dest_map === 'MAP_VAJRA_DESERT_WEST_2';
   const vajraWest2RegionId = vajraWest2?.region_map_section ?? null;
   const pyramidVerified = Boolean(
     pyramidWarpsToVajra && vajraWest2RegionId && regionById.has(vajraWest2RegionId),
@@ -1167,16 +1175,27 @@ function validateUpstreamSource(srcDir) {
   }
 }
 
+function pathExistsLstat(p) {
+  try {
+    fs.lstatSync(p);
+    return true;
+  } catch (err) {
+    if (err?.code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
 function swapStagedOutputs(stagingDir, outDir, backupDir, entries) {
   fs.mkdirSync(outDir, { recursive: true });
   const backedUp = [];
   const swapped = [];
+  let rollbackFailed = false;
   try {
     for (const name of entries) {
       const target = path.join(outDir, name);
       const staged = path.join(stagingDir, name);
       const backup = path.join(backupDir, name);
-      if (fs.existsSync(target)) {
+      if (pathExistsLstat(target)) {
         fs.renameSync(target, backup);
         backedUp.push(name);
       }
@@ -1185,14 +1204,32 @@ function swapStagedOutputs(stagingDir, outDir, backupDir, entries) {
     }
   } catch (swapErr) {
     for (const name of swapped.reverse()) {
-      fs.rmSync(path.join(outDir, name), { recursive: true, force: true });
+      try {
+        fs.rmSync(path.join(outDir, name), { recursive: true, force: true });
+      } catch (rbErr) {
+        rollbackFailed = true;
+        console.error(
+          `Warning: rollback failed removing swapped output "${name}": ${rbErr instanceof Error ? rbErr.message : String(rbErr)}`,
+        );
+      }
     }
     for (const name of backedUp.reverse()) {
       const backup = path.join(backupDir, name);
       const target = path.join(outDir, name);
-      if (fs.existsSync(backup)) {
-        fs.renameSync(backup, target);
+      try {
+        if (pathExistsLstat(backup)) {
+          fs.renameSync(backup, target);
+        }
+      } catch (rbErr) {
+        rollbackFailed = true;
+        console.error(
+          `Warning: rollback failed restoring backup "${name}" from ${backup}: ${rbErr instanceof Error ? rbErr.message : String(rbErr)}`,
+        );
       }
+    }
+    if (rollbackFailed) {
+      swapErr.keepBackup = true;
+      console.error(`Rollback incomplete; backup preserved at: ${backupDir}`);
     }
     throw swapErr;
   }
@@ -1203,6 +1240,7 @@ function main() {
   let tempDir = null;
   let stagingDir = null;
   let backupDir = null;
+  let keepBackup = false;
   let srcDir = src;
 
   try {
@@ -1308,18 +1346,31 @@ function main() {
 
     // 8. Swap staged outputs cleanly into out/ using backup+rename with rollback
     backupDir = fs.mkdtempSync(path.join(outParent, '.soulgold-sync-backup-'));
-    swapStagedOutputs(stagingDir, out, backupDir, ['data', 'sprites', 'maps', 'version.json']);
+    try {
+      swapStagedOutputs(stagingDir, out, backupDir, ['data', 'sprites', 'maps', 'version.json']);
+    } catch (swapErr) {
+      if (swapErr?.keepBackup) keepBackup = true;
+      throw swapErr;
+    }
     console.log(`\nSynced and verified output committed to: ${out}`);
   } finally {
-    if (backupDir) {
-      fs.rmSync(backupDir, { recursive: true, force: true });
+    const cleanupDir = (label, dirPath) => {
+      if (!dirPath) return;
+      try {
+        fs.rmSync(dirPath, { recursive: true, force: true });
+      } catch (cleanupErr) {
+        console.error(
+          `Warning: failed to remove ${label} "${dirPath}": ${cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr)}`,
+        );
+      }
+    };
+    if (keepBackup) {
+      console.error(`Preserving backup directory for manual recovery: ${backupDir}`);
+    } else {
+      cleanupDir('backup dir', backupDir);
     }
-    if (stagingDir) {
-      fs.rmSync(stagingDir, { recursive: true, force: true });
-    }
-    if (tempDir) {
-      fs.rmSync(tempDir, { recursive: true, force: true });
-    }
+    cleanupDir('staging dir', stagingDir);
+    cleanupDir('temp dir', tempDir);
   }
 }
 

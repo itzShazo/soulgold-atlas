@@ -18,4 +18,5 @@ Thumbs.db
 
 # Temporary sync scratch directories
 .sync-tmp*
+.soulgold-sync-*
 coverage/

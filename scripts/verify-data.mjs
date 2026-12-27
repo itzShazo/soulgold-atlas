@@ -196,6 +196,7 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   const ui = readJson(path.join(dataDir, 'ui.json'));
   const partyLinks = readJson(path.join(dataDir, 'party-links.json'));
   const guides = readJson(path.join(dataDir, 'guides.json'));
+  const abilityUsage = readJson(path.join(dataDir, 'ability-usage.json'));
 
   const speciesByConstant = new Map(species.map((s) => [s.constant, s]));
 
@@ -582,13 +583,11 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   }
 
   // Check verified Battle Pyramid Lobby routing (warps to MAP_VAJRA_DESERT_WEST_2)
-  if (locationMap.items?.mapped?.['Battle Frontier Battle Pyramid Lobby']) {
-    check(
-      locationMap.items.mapped['Battle Frontier Battle Pyramid Lobby'].regionId ===
-        'MAPSEC_VAJRA_DESERT_WEST',
-      `Battle Frontier Battle Pyramid Lobby must map to MAPSEC_VAJRA_DESERT_WEST, got ${locationMap.items.mapped['Battle Frontier Battle Pyramid Lobby'].regionId}`,
-    );
-  }
+  const pyramidLobbyMapping = locationMap.items?.mapped?.['Battle Frontier Battle Pyramid Lobby'];
+  check(
+    pyramidLobbyMapping?.regionId === 'MAPSEC_VAJRA_DESERT_WEST',
+    `Battle Frontier Battle Pyramid Lobby must map to MAPSEC_VAJRA_DESERT_WEST, got ${pyramidLobbyMapping?.regionId ?? 'missing/unmapped'}`,
+  );
 
   // Cross-check locationMap.regions[id] summary arrays & counts
   const expectedRegionEncs = new Map();
@@ -949,9 +948,14 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   for (const it of items) {
     addSprite(it.itemIcon, `items[${it.name ?? it.constant ?? '?'}].itemIcon`);
     if (Array.isArray(it.itemIcons)) {
+      const itemLabel = it.name ?? it.constant ?? '?';
       for (const icon of it.itemIcons) {
         const src = typeof icon === 'string' ? icon : icon?.src;
-        addSprite(src, `items[${it.name ?? it.constant ?? '?'}].itemIcons`);
+        if (typeof src !== 'string' || src.trim().length === 0) {
+          errors.push(`Invalid or missing src in items[${itemLabel}].itemIcons`);
+          continue;
+        }
+        addSprite(src, `items[${itemLabel}].itemIcons`);
       }
     }
   }
@@ -970,6 +974,13 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
   for (const [, arr] of Object.entries(partyLinks.items ?? {})) {
     if (Array.isArray(arr)) addSprite(arr[1], 'party-links.items');
   }
+  for (const [abilityKey, usage] of Object.entries(abilityUsage ?? {})) {
+    for (const group of ['base', 'innate']) {
+      for (const mon of usage?.[group] ?? []) {
+        addSprite(mon.sprite, `ability-usage[${abilityKey}].${group}.sprite`);
+      }
+    }
+  }
   for (const entry of Object.values(reverseIndex.species ?? {})) {
     for (const encRef of entry.encounters) {
       addSprite(encRef.variantSprite, `reverse-species-index[${entry.constant}].variantSprite`);
@@ -981,18 +992,51 @@ export function verifyPublicDir(publicDir = DEFAULT_PUBLIC_DIR, { quiet = false 
     `Found ${queryStringFields.length} sprite/icon field(s) containing "?" query strings: ${queryStringFields.slice(0, 10).join(', ')}`,
   );
 
-  const resolvedPublicPrefix = path.resolve(publicDir) + path.sep;
+  const resolvedSpritesPrefix = path.resolve(spritesDir) + path.sep;
+  const realSpritesPrefix = fs.realpathSync(spritesDir) + path.sep;
   const missingSprites = [];
+  const invalidSprites = [];
   for (const rel of referencedSprites) {
-    const diskPath = path.resolve(publicDir, rel);
+    const normalizedRel = rel.replace(/\\/g, '/');
     if (
-      !diskPath.startsWith(resolvedPublicPrefix) ||
-      !fs.existsSync(diskPath) ||
-      !fs.statSync(diskPath).isFile()
+      !normalizedRel.startsWith('sprites/') ||
+      rel.split(/[\\/]/).includes('..') ||
+      !/\.png$/i.test(normalizedRel)
     ) {
+      invalidSprites.push(`${rel} (must be a safe sprites/*.png path without "..")`);
+      continue;
+    }
+    const diskPath = path.resolve(publicDir, normalizedRel);
+    if (!diskPath.startsWith(resolvedSpritesPrefix)) {
+      invalidSprites.push(`${rel} (escapes sprites directory)`);
+      continue;
+    }
+    let stat;
+    try {
+      stat = fs.statSync(diskPath);
+    } catch {
       missingSprites.push(rel);
+      continue;
+    }
+    if (!stat.isFile()) {
+      missingSprites.push(rel);
+      continue;
+    }
+    let realDiskPath;
+    try {
+      realDiskPath = fs.realpathSync(diskPath);
+    } catch {
+      missingSprites.push(rel);
+      continue;
+    }
+    if (!realDiskPath.startsWith(realSpritesPrefix)) {
+      invalidSprites.push(`${rel} (symlink escapes sprites directory)`);
     }
   }
+  check(
+    invalidSprites.length === 0,
+    `Invalid ${invalidSprites.length} referenced sprite path(s): ${invalidSprites.slice(0, 10).join(', ')}`,
+  );
   check(
     missingSprites.length === 0,
     `Missing ${missingSprites.length} referenced sprite(s): ${missingSprites.slice(0, 10).join(', ')}`,
