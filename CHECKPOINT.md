@@ -1,7 +1,7 @@
 # Soulgold Atlas — CHECKPOINT
 
-**Last updated:** `2026-12-27T23:42:30Z`
-**Status:** **Nuzlocke Drag-and-Drop Tiles, Evolution Undo & Interactive Stat Editor COMPLETE, QA-VERIFIED & READY TO PUSH**
+**Last updated:** `2026-12-28T00:01:15Z`
+**Status:** **Guides Revamp, Internal Atlas Auto-Linker & Frontier Page Size (up to 250) COMPLETE, QA-VERIFIED & READY TO PUSH**
 
 ## Repository Details
 - **Repo root:** `.` (`soulgold-atlas`)
@@ -37,12 +37,18 @@
     - Fixed the Moves tab gray-out/crash root cause: `MoveData.abilityBoosts` is `Array<{ ability: string; percent: number }>` in `moves.json` (previously mistyped as `string[]`), causing React to crash and unmount `#root` whenever a boosted move (`Aerial Ace`, `Aura Sphere`, `Bite`, `Air Cutter`, `Crunch`, etc.) was opened. Fixed typing in `src/lib/types.ts` and rendering in `src/components/EntityDetailDrawer.tsx` (`Sharpness (+50%)`, `Iron Fist (+20%)`, etc.).
     - Added `AtlasErrorBoundary` in `src/App.tsx` wrapping the main route views and `EntityDetailDrawer` so future unexpected render errors stay contained to a panel with Retry instead of blanking the app.
     - Verified `npm run verify-data`, `npm run typecheck`, `npm run build`, and browser QA (`24` moves rapidly clicked on `#/moves` with `0` crashes, boost chips clickable; `annihilape`, `kingambit`, `sirfetchd`, `leafeon`, `milotic`, `bulbasaur`, `ivysaur` all verified, `final_step_225.png`).
-17. **Nuzlocke Drag-and-Drop Tiles, Evolution Undo & Interactive Stat Editor** (this commit):
+17. **Nuzlocke Drag-and-Drop Tiles, Evolution Undo & Interactive Stat Editor** (`3ac1802`):
     - Added `src/lib/pokemon-stats.ts` with all 25 standard natures, EV/IV limits (`252` max/stat, `510` total, `31` IV), budget clamping, and exact Gen 3+ stat formula (including Shedinja HP = 1).
     - Extended `RouteEncounterRecord` in `src/lib/nuzlocke.tsx` with `evolutionHistory`, `level`, `ability`, `nature`, `moves`, `evs`, `ivs` with strict JSON sanitization, plus `evolveEncounter()` and `undoEvolveEncounter()` multi-step undo helpers.
     - Created `src/components/NuzlockeMonEditorModal.tsx` (moved `EvolutionControls` here): nickname, level slider/input, status switcher, evolve + multi-step undo evolution, ability selector with descriptions & Soul Gold innate unlock highlights (`Lv 75 / 85 / 95`), nature selector with `▲`/`▼` indicators, 4 searchable move slots (`Learnable` with source tags & `All`), EV sliders (`0–252`, step `4`, clamped to `510`, `Max`/`0`, `Reset EVs`), compact IV inputs (`0–31`), live calculated stats, and notes.
     - Redesigned `src/components/NuzlockeManagerView.tsx` Team (Alive) / Boxed / Graveyard (Dead) into auto-sized (`minmax(98px, 1fr)`), progression-sorted drag-and-drop PC-box tiles with zero Alive/Box/Dead buttons on tiles, grayscale graveyard sprites, bottom type stripe, 1-click corner Undo Evolution button when history exists, and click-to-edit modal.
     - Verified `npm run typecheck`, `npm run build`, and browser QA (`dragTo()` across all 3 zones, 2-step evolve + in-modal/corner undo, Lv 90 innate unlocks, HA description, Timid live stat math, Learnable & All move assignment, EV 252+252+6=510 clamping, reload persistence, dark/light themes, `final_step_249.png`).
+18. **Guides Revamp, Internal Atlas Auto-Linker & Frontier Page Size (up to 250)** (this commit):
+    - Created `src/lib/guide-linker.ts` compiling longest-first word-boundary matcher over `AtlasCoreData` (items, Pokémon + regional/special aliases, map regions + aliases, notable moves/abilities, tabs), stripping `{small}` Pandoc image tokens, and extracting heading TOC items.
+    - Created `src/components/GuidesView.tsx` (replacing inline `GuidesView` in `ReferenceViews.tsx`, passing `core` from `App.tsx`): grouped sidebar with icons & full-guide search, mobile guide pill bar, sticky scrollable `ON THIS PAGE` TOC (fixed `shrink-0` button sizing found in QA), styled section cards/callouts, clickable screenshot lightbox, internal Atlas entity chips (items with mini icons, Pokémon, map pins, moves/abilities), prev/next guide nav, and a custom filterable **Mega Stone Card Grid** (`22` stones, `230` sprite evolution pairs) for `megaevolutions`.
+    - Added `Open in Items/Moves/Abilities/TMs tab →` footer deep-link in `src/components/EntityDetailDrawer.tsx` and synced `?q=` URL parameter in `MovesView`, `AbilitiesView`, `ItemsView`, and `MachinesView`.
+    - Upgraded `FrontierView` in `src/components/ReferenceViews.tsx` with configurable `Per page` selector (`24`, `48`, `96`, `150`, `250`), live range indicator (`Showing X–Y of Z sets`), and clickable ability/item drawer links.
+    - Verified `npm run typecheck`, `npm run build`, and browser QA (`hidden-grottos`, `megaevolutions`, `achievement-rewards`, `faq` TOC fix, sidebar search, `Open in Items tab` deep-link, Frontier `250` per page, 0 JS/CSP errors, `final_step_261.png` & `final_step_267.png`).
 
 ## Next Step
 - Ready for ongoing feature polish or upstream data syncs (`npm run sync-data`). GitHub Pages is configured (`workflow`) and live at `https://itzshazo.github.io/soulgold-atlas/`.

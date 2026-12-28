@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Sparkles, X } from 'lucide-react';
+import { ArrowRight, MapPin, Sparkles, X } from 'lucide-react';
 import {
   type AtlasCoreData,
   loadAbilityUsage,
@@ -7,7 +7,7 @@ import {
   resolveSpecies,
 } from '../lib/data';
 import { formatPocket } from '../lib/format';
-import { mapHref, pokemonHref } from '../lib/router';
+import { buildHref, mapHref, pokemonHref } from '../lib/router';
 import { useUi } from '../lib/ui-state';
 import { type AbilityUsageEntry, type MoveLearnersData } from '../lib/types';
 import { CategoryBadge, ItemIcon, PokemonSprite, TypeBadge } from './Badges';
@@ -418,6 +418,33 @@ export function EntityDetailDrawer({ core }: { core: AtlasCoreData }) {
             </div>
           )}
         </div>
+
+        {/* Direct jump to full Atlas tab */}
+        {(() => {
+          const target =
+            entityDrawer.kind === 'item' && item
+              ? { page: 'items' as const, label: 'Open in Items tab', q: item.name }
+              : entityDrawer.kind === 'move' && effectiveMove
+                ? { page: 'moves' as const, label: 'Open in Moves tab', q: effectiveMove.name }
+                : entityDrawer.kind === 'ability' && ability
+                  ? { page: 'abilities' as const, label: 'Open in Abilities tab', q: ability.name }
+                  : entityDrawer.kind === 'machine' && machine
+                    ? { page: 'machines' as const, label: 'Open in TMs tab', q: machine.label }
+                    : null;
+          if (!target) return null;
+          return (
+            <footer className="border-t border-[var(--sg-border)] bg-[var(--sg-surface-elevated)] px-4 py-2">
+              <a
+                href={buildHref(target.page, null, { q: target.q })}
+                onClick={closeEntity}
+                className="inline-flex w-full items-center justify-between rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-1.5 text-[11px] font-semibold text-[var(--sg-teal)] transition-colors hover:border-[var(--sg-teal)] hover:bg-[var(--sg-teal-soft)]"
+              >
+                <span>{target.label}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+            </footer>
+          );
+        })()}
       </aside>
     </div>
   );

@@ -1,10 +1,7 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  BookOpen,
   Check,
   MapPin,
   Search,
@@ -13,7 +10,6 @@ import {
 import {
   type AtlasCoreData,
   loadFrontierData,
-  loadGuidesData,
   resolveAbility,
   resolveMove,
   resolveSpecies,
@@ -24,13 +20,22 @@ import {
   normalizeCategoryKey,
   normalizeTypeKey,
   prettifyConstant,
-  slugify,
 } from '../lib/format';
 import { useNuzlocke } from '../lib/nuzlocke';
 import { mapHref, pokemonHref, useRoute } from '../lib/router';
 import { useUi } from '../lib/ui-state';
-import { type FrontierData, type GuideEntry, trainerKey } from '../lib/types';
+import { type FrontierData, trainerKey } from '../lib/types';
 import { CategoryBadge, ItemIcon, PanelEmpty, PokemonSprite, TypeBadge } from './Badges';
+
+function useSyncedSearchQuery(): [string, (v: string) => void] {
+  const route = useRoute();
+  const urlQ = route.query.get('q') ?? '';
+  const [query, setQuery] = useState(urlQ);
+  useEffect(() => {
+    setQuery(urlQ);
+  }, [urlQ]);
+  return [query, setQuery];
+}
 
 const ALL_TYPES = [
   'normal', 'fire', 'water', 'electric', 'grass', 'ice',
@@ -264,7 +269,7 @@ export function PokedexView({ core }: { core: AtlasCoreData }) {
 
 export function MovesView({ core }: { core: AtlasCoreData }) {
   const { openEntity } = useUi();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useSyncedSearchQuery();
   const [typeFilter, setTypeFilter] = useState('all');
   const [catFilter, setCatFilter] = useState('all');
 
@@ -363,7 +368,7 @@ export function MovesView({ core }: { core: AtlasCoreData }) {
 
 export function AbilitiesView({ core }: { core: AtlasCoreData }) {
   const { openEntity } = useUi();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useSyncedSearchQuery();
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -434,7 +439,7 @@ export function AbilitiesView({ core }: { core: AtlasCoreData }) {
 
 export function ItemsView({ core }: { core: AtlasCoreData }) {
   const { openEntity } = useUi();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useSyncedSearchQuery();
   const [pocket, setPocket] = useState('all');
 
   const pockets = useMemo(() => {
@@ -512,7 +517,7 @@ export function ItemsView({ core }: { core: AtlasCoreData }) {
 
 export function MachinesView({ core }: { core: AtlasCoreData }) {
   const { openEntity } = useUi();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useSyncedSearchQuery();
   const [kind, setKind] = useState<'all' | 'TM' | 'HM'>('all');
 
   const list = useMemo(() => {
@@ -931,13 +936,15 @@ export function TrainersView({ core }: { core: AtlasCoreData }) {
 /* FRONTIER SETS VIEW                                                         */
 /* -------------------------------------------------------------------------- */
 
+const FRONTIER_PAGE_SIZES = [24, 48, 96, 150, 250] as const;
+
 export function FrontierView({ core }: { core: AtlasCoreData }) {
   const { openEntity } = useUi();
   const [data, setData] = useState<FrontierData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
-  const PAGE_SIZE = 48;
+  const [pageSize, setPageSize] = useState<number>(48);
 
   useEffect(() => {
     let active = true;
@@ -968,8 +975,12 @@ export function FrontierView({ core }: { core: AtlasCoreData }) {
     });
   }, [data, query, core]);
 
-  const slice = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages - 1);
+  const startIdx = safePage * pageSize;
+  const slice = filtered.slice(startIdx, startIdx + pageSize);
+  const rangeStart = filtered.length === 0 ? 0 : startIdx + 1;
+  const rangeEnd = Math.min(filtered.length, startIdx + pageSize);
 
   return (
     <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 px-3 py-4 sm:px-5">
@@ -979,17 +990,41 @@ export function FrontierView({ core }: { core: AtlasCoreData }) {
             Battle Frontier Sets
           </h1>
           <p className="mt-0.5 text-xs text-[var(--sg-muted)]">
-            {data ? `${filtered.length} of ${data.sets.length} sets` : 'Loading sets…'}
+            {data
+              ? `Showing ${rangeStart}–${rangeEnd} of ${filtered.length} sets${
+                  filtered.length !== data.sets.length ? ` (${data.sets.length} total)` : ''
+                }`
+              : 'Loading sets…'}
           </p>
         </div>
-        <SearchInput
-          value={query}
-          onChange={(v) => {
-            setQuery(v);
-            setPage(0);
-          }}
-          placeholder="Search species, item, ability, or move…"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 rounded border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2.5 py-1.5 text-xs text-[var(--sg-muted)]">
+            <span>Per page</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(0);
+              }}
+              aria-label="Pokémon sets per page"
+              className="bg-transparent font-mono-data font-bold text-[var(--sg-text)] focus:outline-none"
+            >
+              {FRONTIER_PAGE_SIZES.map((sz) => (
+                <option key={sz} value={sz} className="bg-[var(--sg-surface)] text-[var(--sg-text)]">
+                  {sz}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SearchInput
+            value={query}
+            onChange={(v) => {
+              setQuery(v);
+              setPage(0);
+            }}
+            placeholder="Search species, item, ability, or move…"
+          />
+        </div>
       </section>
 
       {error && <PanelEmpty title="Error" description={error} />}
@@ -1001,6 +1036,7 @@ export function FrontierView({ core }: { core: AtlasCoreData }) {
               const spInfo = data.species[spConst];
               const sp = resolveSpecies(core, spInfo?.link ?? spConst);
               const itemInfo = data.items[itemConst];
+              const itemRecord = core.itemByConstant.get(itemConst);
               const ab = resolveAbility(core, abConst);
               const evLabel = STAT_LABELS.map((s, i) => (evs[i] ? `${evs[i]} ${s.short}` : null))
                 .filter(Boolean)
@@ -1023,15 +1059,36 @@ export function FrontierView({ core }: { core: AtlasCoreData }) {
                       <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--sg-muted)]">
                         <span className="font-mono-data">{nature}</span>
                         <span>·</span>
-                        <span className="text-[var(--sg-teal)]">{ab?.name ?? prettifyConstant(abConst, 'ABILITY_')}</span>
+                        {ab ? (
+                          <button
+                            type="button"
+                            onClick={() => openEntity({ kind: 'ability', key: ab.constant })}
+                            className="text-[var(--sg-teal)] hover:underline"
+                          >
+                            {ab.name}
+                          </button>
+                        ) : (
+                          <span className="text-[var(--sg-teal)]">{prettifyConstant(abConst, 'ABILITY_')}</span>
+                        )}
                       </div>
                     </div>
                   </div>
                   {itemInfo && (
-                    <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--sg-amber-bright)]">
-                      <ItemIcon src={itemInfo.icon} alt={itemInfo.name} size={18} />
-                      <span>{itemInfo.name}</span>
-                    </div>
+                    itemRecord ? (
+                      <button
+                        type="button"
+                        onClick={() => openEntity({ kind: 'item', key: itemRecord.constant })}
+                        className="inline-flex w-fit items-center gap-1.5 text-[11px] text-[var(--sg-amber-bright)] hover:underline"
+                      >
+                        <ItemIcon src={itemInfo.icon} alt={itemInfo.name} size={18} />
+                        <span>{itemInfo.name}</span>
+                      </button>
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--sg-amber-bright)]">
+                        <ItemIcon src={itemInfo.icon} alt={itemInfo.name} size={18} />
+                        <span>{itemInfo.name}</span>
+                      </div>
+                    )
                   )}
                   <div className="grid grid-cols-2 gap-1">
                     {moves.map((mc, i) => {
@@ -1057,22 +1114,28 @@ export function FrontierView({ core }: { core: AtlasCoreData }) {
             })}
           </div>
 
-          <div className="flex items-center justify-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
             <button
               type="button"
-              disabled={page <= 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={safePage <= 0}
+              onClick={() => {
+                setPage((p) => Math.max(0, p - 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               className="pokenav-btn rounded px-3 py-1 disabled:opacity-40"
             >
               Prev
             </button>
             <span className="font-mono-data text-[var(--sg-muted)]">
-              Page {page + 1} / {totalPages}
+              Page {safePage + 1} / {totalPages}
             </span>
             <button
               type="button"
-              disabled={page + 1 >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              disabled={safePage + 1 >= totalPages}
+              onClick={() => {
+                setPage((p) => Math.min(totalPages - 1, p + 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               className="pokenav-btn rounded px-3 py-1 disabled:opacity-40"
             >
               Next
@@ -1080,282 +1143,6 @@ export function FrontierView({ core }: { core: AtlasCoreData }) {
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* GUIDES VIEW                                                                */
-/* -------------------------------------------------------------------------- */
-
-function extractHeadingText(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(extractHeadingText).join('');
-  if (node && typeof node === 'object' && 'props' in node) {
-    const el = node as { props?: { children?: ReactNode } };
-    return extractHeadingText(el.props?.children);
-  }
-  return '';
-}
-
-export function GuidesView() {
-  const { openEntity } = useUi();
-  const route = useRoute();
-  const [guides, setGuides] = useState<GuideEntry[] | null>(null);
-  const [activeSlug, setActiveSlug] = useState<string>('');
-  const [error, setError] = useState<string | null>(null);
-
-  const requestedDoc = route.page === 'guides' ? route.query.get('doc') : null;
-  const requestedSection = route.page === 'guides' ? route.query.get('section') : null;
-
-  useEffect(() => {
-    let active = true;
-    loadGuidesData()
-      .then((list) => {
-        if (!active) return;
-        const sorted = [...list].sort((a, b) => a.order - b.order);
-        setGuides(sorted);
-        const initial =
-          requestedDoc && sorted.some((g) => g.slug === requestedDoc)
-            ? requestedDoc
-            : sorted[0]?.slug ?? '';
-        setActiveSlug(initial);
-      })
-      .catch((e) => active && setError(e instanceof Error ? e.message : 'Failed to load guides.'));
-    return () => {
-      active = false;
-    };
-  }, [requestedDoc]);
-
-  useEffect(() => {
-    if (!guides || !requestedDoc) return;
-    if (guides.some((g) => g.slug === requestedDoc)) {
-      setActiveSlug(requestedDoc);
-    }
-  }, [guides, requestedDoc]);
-
-  useEffect(() => {
-    if (!guides || !activeSlug || !requestedSection) return;
-    const timer = window.setTimeout(() => {
-      const target =
-        document.getElementById(`guide-${requestedSection}`) ??
-        document.getElementById(requestedSection);
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [guides, activeSlug, requestedSection]);
-
-  const current = guides?.find((g) => g.slug === activeSlug) ?? null;
-
-  const headingId = (children: ReactNode) => `guide-${slugify(extractHeadingText(children))}`;
-
-  return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-3 py-4 sm:px-5">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
-        <aside className="pokenav-panel rounded-lg p-3 lg:sticky lg:top-[98px] lg:self-start">
-          <h1 className="mb-2.5 flex items-center gap-1.5 font-pixel text-xs uppercase tracking-wider text-[var(--sg-amber-bright)]">
-            <BookOpen className="h-3.5 w-3.5" /> Guides
-          </h1>
-          <nav className="flex flex-col gap-1">
-            {guides?.map((g) => (
-              <button
-                key={g.slug}
-                type="button"
-                onClick={() => {
-                  setActiveSlug(g.slug);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className={`rounded border px-2.5 py-2 text-left text-xs transition-colors ${
-                  activeSlug === g.slug
-                    ? 'border-[var(--sg-amber)] bg-[var(--sg-amber-soft)] font-semibold text-[var(--sg-amber-bright)]'
-                    : 'border-transparent text-[var(--sg-text-secondary)] hover:bg-[var(--sg-surface-hover)]'
-                }`}
-              >
-                {g.title}
-              </button>
-            ))}
-          </nav>
-        </aside>
-
-        <article className="pokenav-panel rounded-lg p-5">
-          {error && <PanelEmpty title="Error" description={error} />}
-          {!guides && !error && <p className="text-xs text-[var(--sg-muted)]">Loading guides…</p>}
-          {current && (
-            <div className="prose-sg text-sm leading-relaxed text-[var(--sg-text-secondary)]">
-              <div className="mb-4 border-b border-[var(--sg-border)] pb-3">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--sg-teal)]">
-                  {current.category}
-                </span>
-                <h2 className="mt-0.5 text-xl font-bold text-[var(--sg-amber-bright)]">
-                  {current.title}
-                </h2>
-                {current.summary && <p className="mt-1 text-xs text-[var(--sg-muted)]">{current.summary}</p>}
-              </div>
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  h1: ({ children, ...props }) => (
-                    <h2
-                      id={headingId(children)}
-                      className="scroll-mt-28 mt-5 mb-2 text-lg font-bold text-[var(--sg-amber-bright)]"
-                      {...props}
-                    >
-                      {children}
-                    </h2>
-                  ),
-                  h2: ({ children, ...props }) => (
-                    <h3
-                      id={headingId(children)}
-                      className="scroll-mt-28 mt-5 mb-2 border-b border-[var(--sg-border)] pb-1 text-base font-bold text-[var(--sg-text)]"
-                      {...props}
-                    >
-                      {children}
-                    </h3>
-                  ),
-                  h3: ({ children, ...props }) => (
-                    <h4
-                      id={headingId(children)}
-                      className="scroll-mt-28 mt-4 mb-1.5 text-sm font-bold text-[var(--sg-teal)]"
-                      {...props}
-                    >
-                      {children}
-                    </h4>
-                  ),
-                  p: (props) => <p className="mb-3" {...props} />,
-                  ul: (props) => <ul className="mb-3 list-disc pl-5 space-y-1" {...props} />,
-                  ol: (props) => <ol className="mb-3 list-decimal pl-5 space-y-1" {...props} />,
-                  a: ({ href, children, ...props }) => {
-                    // 1. In-page anchor links (FAQ TOC) — prevent hash router from redirecting to #/map
-                    if (href && href.startsWith('#') && !href.startsWith('#/')) {
-                      const rawId = href.slice(1);
-                      return (
-                        <a
-                          href={href}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            const target =
-                              document.getElementById(`guide-${rawId}`) ??
-                              document.getElementById(rawId);
-                            target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                          }}
-                          className="cursor-pointer text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
-                          {...props}
-                        >
-                          {children}
-                        </a>
-                      );
-                    }
-
-                    // 2. Rewrite upstream eemeliri.github.io/soulgold/* links to internal app routes/drawers
-                    if (href) {
-                      const pokeMatch = href.match(/^https:\/\/eemeliri\.github\.io\/soulgold\/pokedex\/([^/?#]+)\/?/);
-                      if (pokeMatch?.[1]) {
-                        return (
-                          <a
-                            href={pokemonHref(pokeMatch[1])}
-                            className="font-medium text-[var(--sg-amber-bright)] underline decoration-[var(--sg-amber)]/40 hover:decoration-[var(--sg-amber)]"
-                            {...props}
-                          >
-                            {children}
-                          </a>
-                        );
-                      }
-
-                      const itemMatch = href.match(/^https:\/\/eemeliri\.github\.io\/soulgold\/items\/([^/?#]+)\/?/);
-                      if (itemMatch?.[1]) {
-                        const itemSlug = itemMatch[1];
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => openEntity({ kind: 'item', key: itemSlug })}
-                            className="cursor-pointer font-medium text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
-                          >
-                            {children}
-                          </button>
-                        );
-                      }
-
-                      const guideMatch = href.match(/^https:\/\/eemeliri\.github\.io\/soulgold\/guides\/([^/?#]+)\/?/);
-                      if (guideMatch?.[1]) {
-                        const targetSlug = guideMatch[1];
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveSlug(targetSlug);
-                              window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            className="cursor-pointer font-medium text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
-                          >
-                            {children}
-                          </button>
-                        );
-                      }
-                    }
-
-                    const isSafeExternal = Boolean(
-                      href && /^https?:\/\//i.test(href)
-                    );
-                    const isSafeHref = Boolean(
-                      href &&
-                        (isSafeExternal ||
-                          href.startsWith('#') ||
-                          href.startsWith('/'))
-                    );
-
-                    return (
-                      <a
-                        href={isSafeHref ? href : undefined}
-                        className="text-[var(--sg-teal)] underline decoration-[var(--sg-teal)]/40 hover:decoration-[var(--sg-teal)]"
-                        target={isSafeExternal ? '_blank' : undefined}
-                        rel={isSafeExternal ? 'noopener noreferrer' : undefined}
-                        {...props}
-                      >
-                        {children}
-                      </a>
-                    );
-                  },
-                  table: (props) => (
-                    <div className="my-3 overflow-x-auto">
-                      <table className="w-full border-collapse text-left text-xs" {...props} />
-                    </div>
-                  ),
-                  th: (props) => (
-                    <th className="border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-2.5 py-1.5 font-semibold text-[var(--sg-text)]" {...props} />
-                  ),
-                  td: (props) => (
-                    <td className="border border-[var(--sg-border)] px-2.5 py-1.5" {...props} />
-                  ),
-                  code: (props) => (
-                    <code className="rounded bg-[var(--sg-bg-subtle)] px-1 py-0.5 font-mono-data text-[11px] text-[var(--sg-amber-bright)]" {...props} />
-                  ),
-                  img: ({ src, alt }) => {
-                    const resolved =
-                      src && !src.startsWith('http') && src.includes('images/')
-                        ? `https://eemeliri.github.io/soulgold/guides/${src.replace(/^\.?\//, '')}`
-                        : src;
-                    const isSafeImg = Boolean(
-                      resolved &&
-                        (/^https?:\/\//i.test(resolved) || resolved.startsWith('/'))
-                    );
-                    if (!isSafeImg) return null;
-                    return (
-                      <img
-                        src={resolved}
-                        alt={alt ?? ''}
-                        loading="lazy"
-                        className="my-2 max-w-full rounded border border-[var(--sg-border)]"
-                      />
-                    );
-                  },
-                }}
-              >
-                {current.content}
-              </ReactMarkdown>
-            </div>
-          )}
-        </article>
-      </div>
     </div>
   );
 }

@@ -23,10 +23,10 @@ import { NuzlockeManagerView } from './components/NuzlockeManagerView';
 import { RegionMapView } from './components/RegionMapView';
 import { SpeciesDetailView } from './components/SpeciesDetailView';
 import { VersionBadge } from './components/VersionBadge';
+import { GuidesView } from './components/GuidesView';
 import {
   AbilitiesView,
   FrontierView,
-  GuidesView,
   ItemsView,
   MachinesView,
   MovesView,
@@ -240,7 +240,7 @@ export default function App() {
               {route.page === 'machines' && <MachinesView core={core} />}
               {route.page === 'trainers' && <TrainersView core={core} />}
               {route.page === 'frontier' && <FrontierView core={core} />}
-              {route.page === 'guides' && <GuidesView />}
+              {route.page === 'guides' && <GuidesView core={core} />}
               {route.page === 'nuzlocke' && <NuzlockeManagerView core={core} />}
             </AtlasErrorBoundary>
           )}
